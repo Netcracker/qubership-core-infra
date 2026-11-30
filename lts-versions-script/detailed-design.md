@@ -144,13 +144,16 @@ The token is read from the `GH_TOKEN` environment variable. When it is empty, `m
 
 ### Module discovery
 
-The main ref (`main_ref`) is `origin/main`, or `origin/master` when `main` does not exist. `_find_go_modules()` lists
-all paths at that ref with `git ls-tree -r --name-only`, keeps every `go.mod` without filtering, and sorts them by
-depth. For each one it reads the file with `git show <ref>:<path>` and takes the value of the `module` directive. The
-subdirectory of the `go.mod` is kept with the module path for tag matching. A repository with no main ref or no
-`go.mod` returns no entries and is left out of the tab.
+`_collect_one_go_repo()` discovers modules separately on every ref it reports: `origin/<branch>` for each LTS branch,
+and the main ref (`main_ref`), which is `origin/main`, or `origin/master` when `main` does not exist.
 
-Modules are discovered on the main ref only, and the same module list is used for every LTS branch.
+On each ref, `_find_go_modules()` lists all paths with `git ls-tree -r --name-only`, keeps every `go.mod` without
+filtering, and sorts them by depth. For each one it reads the file with `git show <ref>:<path>` and takes the value of
+the `module` directive. The subdirectory of the `go.mod` on that ref is used for tag matching on the same ref.
+
+The modules of a repository are the union of the module paths found on all refs. A module path gets a version only on
+the refs that declare it, so a path that changed between branches produces one entry per path. A repository with no
+`go.mod` on any ref returns no entries and is left out of the tab.
 
 ### Tag selection
 
@@ -163,18 +166,23 @@ git tag --merged <ref> --sort=-version:refname
 For a root module it returns the first tag that starts with `v` followed by a digit. For a module in `<subdir>`, it
 returns the first tag that starts with `<subdir>/v` followed by a digit, with the `<subdir>/` prefix removed. With
 the default git configuration, `version:refname` sorts a pre-release such as `v1.2.0-rc1` above `v1.2.0`, so a
-pre-release tag can be selected. The LTS
-branches of a repository are the ones `get_lts_branches()` finds in the clone, queried as `origin/<branch>`. The `main`
-column uses the main ref.
+pre-release tag can be selected. The major version of the tag is not compared with the `/vN` suffix of the module
+path.
+
+The LTS branches of a repository are the ones `get_lts_branches()` finds in the clone, queried as `origin/<branch>`.
+The `main` column uses the main ref.
 
 ### Merging, ordering, and errors
 
 The Go columns are the sorted union of the branches on which at least one module has a tag. A branch with no matching
 tag in any repository of the list file gets no column.
 
-Repositories are ordered by their position in the list file, and modules within a repository by the depth of their
-`go.mod`. Versions are keyed by module path, so two repositories that declare the same module path overwrite each
-other's versions.
+Repositories are ordered by their position in the list file. Modules within a repository are ordered by the depth of
+their `go.mod`, then by the path of the `go.mod`, and then by module path. The `go.mod` location comes from the first
+LTS branch in text order that declares the module, or from the main ref when no LTS branch does.
+
+Versions are keyed by module path, so two repositories that declare the same module path overwrite each other's
+versions.
 
 A failed clone prints `WARNING: failed to clone <org>/<repo>: exit code <n>`, and any other exception while reading a
 clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An exception that escapes the worker prints

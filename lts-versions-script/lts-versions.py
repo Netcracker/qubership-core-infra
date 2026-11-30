@@ -314,7 +314,8 @@ def _latest_semver_tag(repo, ref, subdir=''):
 
 
 def _collect_one_go_repo(org_repo, token, tmpdir):
-    """Return list of (module_path, branch_versions, main_version) for each go.mod found."""
+    """Return list of (module_path, branch_versions, main_version) for each module path declared by a go.mod on any LTS
+    branch or on the main ref."""
     try:
         repo = _clone_go_repo(org_repo, token, tmpdir)
     except subprocess.CalledProcessError as e:
@@ -327,21 +328,32 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
             (r for r in ('origin/main', 'origin/master') if ref_exists(repo, r)),
             None,
         )
-        go_modules = _find_go_modules(repo, main_ref)
-        if not go_modules:
-            return []
+        refs = [(branch, f'origin/{branch}') for branch in branches]
+        if main_ref:
+            refs.append((None, main_ref))
 
-        entries = []
-        for subdir, module_path in go_modules:
-            branch_versions = {}
-            for branch in branches:
-                tag = _latest_semver_tag(repo, f'origin/{branch}', subdir=subdir)
-                if tag:
-                    branch_versions[branch] = tag
-            main_version = _latest_semver_tag(repo, main_ref, subdir=subdir) if main_ref else None
-            entries.append((module_path, branch_versions, main_version))
+        modules = {}
+        for branch, ref in refs:
+            for subdir, module_path in _find_go_modules(repo, ref):
+                module = modules.setdefault(
+                    module_path, {'subdir': subdir, 'branch_versions': {}, 'main_version': None})
+                tag = _latest_semver_tag(repo, ref, subdir=subdir)
+                if not tag:
+                    continue
+                if branch is None:
+                    module['main_version'] = tag
+                else:
+                    module['branch_versions'][branch] = tag
 
-        return entries
+        def order(item):
+            module_path, module = item
+            go_mod_path = f"{module['subdir']}/go.mod" if module['subdir'] else 'go.mod'
+            return go_mod_path.count('/'), go_mod_path, module_path
+
+        return [
+            (module_path, module['branch_versions'], module['main_version'])
+            for module_path, module in sorted(modules.items(), key=order)
+        ]
     except Exception as e:
         print(f'  WARNING: failed to collect data from {org_repo}: {e}', file=sys.stderr)
         return []

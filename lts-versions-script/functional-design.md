@@ -54,7 +54,8 @@ Every tab has the same columns:
 
 The set of LTS columns is the union across all repositories of the tab. A Java tab shows every `lts/*` branch that
 exists in at least one of its repositories. A Go tab shows a branch when at least one of its modules has a release tag
-on that branch. A cell shows `—` when the repository has no such branch or no version could be determined on it.
+on that branch. A cell shows `—` when the repository has no such branch, the branch does not declare that Go module
+path, or no version could be determined on it.
 
 ## What a version means
 
@@ -81,8 +82,8 @@ The script decides what a module is from the layout of each repository, whicheve
 
 ### Go
 
-A Go tab has one row per Go module, grouped by repository. A repository with several `go.mod` files shows one row per
-module.
+A Go tab has one row per Go module path, grouped by repository. A repository with several `go.mod` files shows one row
+per module.
 
 - **LTS column.** The highest tag reachable from that branch whose name is `v` followed by a digit.
 - **`main` column.** The same tag for `main`, or for `master` where the repository has no `main`. This is the latest
@@ -91,8 +92,14 @@ module.
 Tags are compared in git version order, in which a pre-release sorts above its release: `v1.2.0-rc1` is higher than
 `v1.2.0`. A pre-release tag can therefore appear in a cell.
 
-The module path is the one declared in `go.mod` on `main` or `master`, and the set of modules is the one found there.
-For a module in a subdirectory, the report uses tags of the form `<subdirectory>/vX.Y.Z` and shows them as `vX.Y.Z`.
+Each column takes its modules and their paths from the `go.mod` files of its own branch. When a module path differs
+between branches, for example after a move from `.../v2` to `.../v3` on `main`, each path gets its own row, and a
+cell of a branch that does not declare that path shows `—`. For a module in a subdirectory, the report uses tags of
+the form `<subdirectory>/vX.Y.Z` and shows them as `vX.Y.Z`.
+
+The tag is not matched against the major version in the module path. After a major version bump on `main` and before
+the first tag of the new major version, the `main` column pairs the new path with the last tag of the old major
+version, such as `.../v3` with `v2.12.0`.
 
 ## Export files
 
@@ -145,7 +152,7 @@ Pass at least one list file. Each list file adds its tab.
 | `GH_TOKEN` not set while a Go list file is given | `WARNING: GH_TOKEN not set; Go repo cloning may fail` | The script continues. |
 | A Go repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab. |
 | A Go repository cannot be read after cloning | `WARNING: failed to collect data from Netcracker/<repository>: <error>` | The repository is left out of its tab. |
-| A Go repository has no `go.mod` on `main` or `master` | none | The repository is left out of its tab. |
+| A Go repository has no `go.mod` on any `lts/*` branch or on the branch the `main` column reads | none | The repository is left out of its tab. |
 | A Java repository has no such branch, or git fails to read it | none | Its cells show `—`. |
 | A Java repository is missing from the workspace | A Python traceback ending in `subprocess.CalledProcessError: Command '[...]' returned non-zero exit status 128.` | The script stops and writes no report. |
 | A Java version whose last part is not a number, such as `1.0.Final-SNAPSHOT` on an LTS branch | A Python traceback ending in `ValueError` | The script stops and writes no report. |
