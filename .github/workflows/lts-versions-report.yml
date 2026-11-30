@@ -47,10 +47,10 @@ jobs:
             --go-libs-repos       infra/lts-versions-script/go-libs-repos.txt \
             --go-services-repos   infra/lts-versions-script/go-services-repos.txt
 
-      - name: Deploy to gh-pages (versions/ subpath, keep existing content)
+      - name: Deploy to gh-pages (lts-versions/ subpath, replace previous report)
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: '_site'
           destination_dir: 'lts-versions'
-          keep_files: true
+          keep_files: false

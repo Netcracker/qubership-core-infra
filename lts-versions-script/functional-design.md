@@ -11,7 +11,8 @@ This document describes what the report contains and how to use it. How the scri
 
 The report is published at [netcracker.github.io/qubership-core-infra/lts-versions][report], from the `lts-versions/`
 directory of the `gh-pages` branch. The "LTS Versions Report" workflow of this repository regenerates it every night at
-03:00 UTC, and it can also be started manually. The page header shows when the report was generated, as
+03:00 UTC, and it can also be started manually. Each run replaces the whole directory, so it holds only the page and
+the export files of the latest run. The page header shows when the report was generated, as
 `Generated: YYYY-MM-DD HH:MM UTC`.
 
 [report]: https://netcracker.github.io/qubership-core-infra/lts-versions/

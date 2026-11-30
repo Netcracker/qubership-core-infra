@@ -257,7 +257,9 @@ The workflow `.github/workflows/lts-versions-report.yml` runs on the schedule `0
 3. Installs `jinja2` and runs the script with all four list files, `--java-workspace "$GITHUB_WORKSPACE"`, and the
    output `_site/index.html`. The script clones the Go repositories itself.
 4. Deploys `_site/` with `peaceiris/actions-gh-pages` to the `lts-versions/` directory of the `gh-pages` branch, with
-   `keep_files: true` so other content of the branch stays.
+   `keep_files: false`. The action then runs `git rm -r` inside `lts-versions/` only, so files that the current run
+   did not write, such as exports of a removed LTS branch, are deleted, and other content of the branch, such as
+   `pr-report/`, stays.
 
 The `GH_ACCESS_TOKEN` secret authenticates the Java clones and is passed to the script as `GH_TOKEN` for the Go clones.
 The deployment uses the workflow's `GITHUB_TOKEN`.
