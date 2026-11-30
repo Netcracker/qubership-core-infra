@@ -1,0 +1,154 @@
+# LTS versions report: functional design
+
+The LTS versions report is an HTML page that shows, for every library and service in its list files, the latest version
+released from each `lts/*` branch and the version on `main`. Each column also has a text file with the same versions in
+a form that a build or a release process can consume.
+
+This document describes what the report contains and how to use it. How the script collects the data is described in
+[the detailed design](detailed-design.md).
+
+## Where to find the report
+
+The report is published at [netcracker.github.io/qubership-core-infra/lts-versions][report], from the `lts-versions/`
+directory of the `gh-pages` branch. The "LTS Versions Report" workflow of this repository regenerates it every night at
+03:00 UTC, and it can also be started manually. The page header shows when the report was generated, as
+`Generated: YYYY-MM-DD HH:MM UTC`.
+
+[report]: https://netcracker.github.io/qubership-core-infra/lts-versions/
+
+## Repositories in the report
+
+The report covers four groups of repositories. Each group has its own list file next to the script and its own tab in
+the report.
+
+| Tab           | List file                 | Contents                     |
+|---------------|---------------------------|------------------------------|
+| Java Libs     | `java-libs-repos.txt`     | Maven library repositories   |
+| Java Services | `java-services-repos.txt` | Maven service repositories   |
+| Go Libs       | `go-libs-repos.txt`       | Go library repositories      |
+| Go Services   | `go-services-repos.txt`   | Go service repositories      |
+
+All list files share one format: one `Netcracker/<repository>` per line. Blank lines and lines that start with `#` are
+ignored.
+
+```text
+# Go libraries
+Netcracker/qubership-core-lib-go
+Netcracker/qubership-core-lib-go-rest-utils
+```
+
+To add a repository to the report, append its line to the list file of the matching group. Java service repositories
+and Go repositories appear in the order of the list file.
+
+## Report layout
+
+Each group with data gets a tab. A group that produced no data has no tab, and a report with a single tab shows no tab
+bar.
+
+Every tab has the same columns:
+
+- the module (Java) or the repository (Go);
+- the artifact as `groupId:artifactId` (Java) or the module path (Go);
+- one column per `lts/*` branch, sorted as text, so `lts/25.10` comes before `lts/25.3`;
+- a `main` column.
+
+The set of LTS columns is the union across all repositories of the tab. A Java tab shows every `lts/*` branch that
+exists in at least one of its repositories. A Go tab shows a branch when at least one of its modules has a release tag
+on that branch. A cell shows `—` when the repository has no such branch or no version could be determined on it.
+
+## What a version means
+
+### Java
+
+A Java tab has one row per Maven artifact, grouped by module. A version belongs to the module: every artifact of the
+module shows the module's version in every column, including an artifact that exists only on another branch.
+
+- **LTS column.** The latest version released from that branch. An LTS branch always carries the next patch version in
+  development, `X.Y.N-SNAPSHOT`, so the report shows `X.Y.(N-1)`: for `25.3.4-SNAPSHOT` on `lts/25.3`, it shows
+  `25.3.3`. The version is derived from the branch and is not checked against published artifacts or tags. A branch
+  whose version does not contain `-SNAPSHOT` shows `—`.
+- **`main` column.** The `-SNAPSHOT` version on the `main` branch exactly as it stands, for example `26.1.0-SNAPSHOT`.
+  Java repositories are always read from `main`, and a repository without it shows `—`.
+
+The script decides what a module is from the layout of each repository, whichever list file names it:
+
+- **Repository of independently versioned libraries.** When the `pom.xml` of a top-level subdirectory declares its own
+  version, every top-level subdirectory with a `pom.xml` is a separate module with its own version. Its artifacts are
+  all the `pom.xml` files inside that subdirectory. `qubership-core-java-libs` has this layout.
+- **Single-product repository.** Otherwise the whole repository is one module, named after the repository. The version
+  comes from the root `pom.xml`, and the artifacts come from the root `pom.xml` and the `pom.xml` files one directory
+  below it.
+
+### Go
+
+A Go tab has one row per Go module, grouped by repository. A repository with several `go.mod` files shows one row per
+module.
+
+- **LTS column.** The highest tag reachable from that branch whose name is `v` followed by a digit.
+- **`main` column.** The same tag for `main`, or for `master` where the repository has no `main`. This is the latest
+  tag, not a development version.
+
+Tags are compared in git version order, in which a pre-release sorts above its release: `v1.2.0-rc1` is higher than
+`v1.2.0`. A pre-release tag can therefore appear in a cell.
+
+The module path is the one declared in `go.mod` on `main` or `master`, and the set of modules is the one found there.
+For a module in a subdirectory, the report uses tags of the form `<subdirectory>/vX.Y.Z` and shows them as `vX.Y.Z`.
+
+## Export files
+
+Each version column header has an `↓ export` link to a text file with the versions of that column. The files are
+written next to the report page.
+
+| Tab           | File for `lts/25.3`          | File for `main`                   |
+|---------------|------------------------------|-----------------------------------|
+| Java Libs     | `java_libs_lts_25.3.txt`     | `java_libs_main_snapshot.txt`     |
+| Java Services | `java_services_lts_25.3.txt` | `java_services_main_snapshot.txt` |
+| Go Libs       | `go_libs_lts_25.3.txt`       | `go_libs_main.txt`                |
+| Go Services   | `go_services_lts_25.3.txt`   | `go_services_main.txt`            |
+
+A Java file has one `groupId:artifactId:version` line per artifact, with the version of its module. Like the table, it
+can list an artifact that does not exist on that branch. A Go file has one `module/path@vX.Y.Z` line per module. A row
+whose cell shows `—` has no line in the file.
+
+## Running the report locally
+
+The script needs Python 3.9 or later with the `jinja2` package, and `git` on the `PATH`. Java repositories must be
+cloned before the run. The script clones Go repositories itself and authenticates with the token in the `GH_TOKEN`
+environment variable.
+
+```bash
+pip install jinja2
+GH_TOKEN=<token> python3 lts-versions.py _site/index.html \
+  --java-libs-repos     java-libs-repos.txt \
+  --java-services-repos java-services-repos.txt \
+  --java-workspace      <directory with Java clones> \
+  --go-libs-repos       go-libs-repos.txt \
+  --go-services-repos   go-services-repos.txt
+```
+
+| Argument                | Meaning |
+|-------------------------|---------|
+| `output` (positional)   | Path of the report page. Default: `versions-report.html`. Export files go to the same directory. |
+| `--java-libs-repos`     | List file for the Java Libs tab. |
+| `--java-services-repos` | List file for the Java Services tab. |
+| `--java-workspace`      | Directory that holds a clone of every Java repository, each in a directory named after the repository, with a checked-out working tree and its `lts/*` branches fetched. The script detects the repository layout from the checked-out files. Default: the current directory. |
+| `--go-libs-repos`       | List file for the Go Libs tab. |
+| `--go-services-repos`   | List file for the Go Services tab. |
+
+Pass at least one list file. Each list file adds its tab.
+
+## Failures
+
+| Situation | Message | Result |
+|-----------|---------|--------|
+| No list file given | The usage line, then `lts-versions.py: error: specify at least one of --java-libs-repos, --java-services-repos, --go-libs-repos, --go-services-repos` | The script exits with code 2. |
+| `GH_TOKEN` not set while a Go list file is given | `WARNING: GH_TOKEN not set; Go repo cloning may fail` | The script continues. |
+| A Go repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab. |
+| A Go repository cannot be read after cloning | `WARNING: failed to collect data from Netcracker/<repository>: <error>` | The repository is left out of its tab. |
+| A Go repository has no `go.mod` on `main` or `master` | none | The repository is left out of its tab. |
+| A Java repository has no such branch, or git fails to read it | none | Its cells show `—`. |
+| A Java repository is missing from the workspace | A Python traceback ending in `subprocess.CalledProcessError: Command '[...]' returned non-zero exit status 128.` | The script stops and writes no report. |
+| A Java version whose last part is not a number, such as `1.0.Final-SNAPSHOT` on an LTS branch | A Python traceback ending in `ValueError` | The script stops and writes no report. |
+| A Java list file has no repositories | `No repos found in Java repos file.` | The tab is not shown. |
+| No Java repository of a list file has an `lts/*` branch | `No lts/* branches found in Java repos.` | The tab is not shown. |
+| No data collected for any tab | `ERROR: no data collected from any repository.` | The script exits with code 1 and writes no report. |

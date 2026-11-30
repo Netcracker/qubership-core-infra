@@ -1,0 +1,243 @@
+# LTS versions report: detailed design
+
+This document describes how `lts-versions.py` collects versions and renders the report: the git commands it runs, the
+parsing rules, the data passed to the templates, and the workflow that publishes the result. What the report shows and
+how to run it is described in [the functional design](functional-design.md).
+
+## Files
+
+```text
+lts-versions-script/
+├── lts-versions.py           # single entry point
+├── java-libs-repos.txt       # Netcracker/repo lines for the Java Libs tab
+├── java-services-repos.txt   # Netcracker/repo lines for the Java Services tab
+├── go-libs-repos.txt         # Netcracker/repo lines for the Go Libs tab
+├── go-services-repos.txt     # Netcracker/repo lines for the Go Services tab
+├── report.html.j2            # top-level Jinja2 template: page shell and tabs
+├── java-table.html.j2        # table of one Java tab
+├── go-table.html.j2          # table of one Go tab
+├── functional-design.md
+└── detailed-design.md
+```
+
+The workflow lives in `.github/workflows/lts-versions-report.yml` at the repository root.
+
+## Processing pipeline
+
+`main()` runs the groups one after another, in a fixed order:
+
+1. `collect_java()` for the Java Libs list file, then for the Java Services list file.
+2. `collect_go()` for the Go Libs list file, then for the Go Services list file.
+3. `write_java_export_files()` and `write_go_export_files()` for every group that returned data.
+4. `generate_html()` renders `report.html.j2` into the output path.
+
+Each `collect_*` call returns a dictionary (see [Data passed to the templates](#data-passed-to-the-templates)) or
+`None` when the group has no data. `main()` adds an `export_prefix` key to each non-empty result. When all four results
+are `None`, the script prints `ERROR: no data collected from any repository.` and exits with code 1 before writing any
+file.
+
+Every git call except the clone in `_clone_go_repo()` goes through `git_text()` and `git_bytes()`, which run
+`git -C <repo> ...` with `check=True` and `capture_output=True`. A failing command raises
+`subprocess.CalledProcessError`, and its stderr is not printed. `ref_exists()` wraps `git rev-parse --verify` and is
+cached with `lru_cache` per repository and ref.
+
+## Java collection
+
+### Workspace and git access
+
+The script does not clone Java repositories. `collect_java()` maps each `Netcracker/<repo>` line to
+`<java-workspace>/<repo>` and reads everything from git objects, so the checked-out working tree is used only for
+repository kind detection.
+
+For each repository and branch, two git processes read all the `pom.xml` files at once:
+
+```text
+git ls-tree -r --name-only <ref>     # all file paths at the ref
+git archive <ref> <pom paths>        # one tar stream with the selected pom.xml files
+```
+
+### Branch discovery and ref resolution
+
+`get_lts_branches()` runs `git branch -a --list '*lts/*'`, strips the `remotes/origin/` prefix, and keeps the names
+that start with `lts/`. The Java columns are the sorted union of these names across all repositories of the list file,
+so a branch appears even if no repository yields a version on it. When the union is empty, `collect_java()` prints
+`No lts/* branches found in Java repos.` and returns `None`.
+
+`get_ref()` resolves a branch by trying `origin/<branch>` and then `<branch>` with `git rev-parse`, and raises
+`RuntimeError` when neither exists. The `main` column always reads the branch `main`; there is no fallback to `master`.
+
+### Repository kind detection
+
+`is_monorepo()` globs `*/pom.xml` in the working tree of the clone. If any of these files has its own version
+(`_has_own_version()`), the repository is a monorepo of libraries; otherwise it is a single-product repository. The
+result is cached per repository and applies to every branch, although it is computed from the checked-out branch only.
+
+`_has_own_version()` scans the file line by line, skips the `<parent>` block, and returns `True` on the first line that
+holds both `<version>` and `</version>`. It returns `False` once it reaches `<dependencies>`, `<dependencyManagement>`,
+`<build>`, `<profiles>`, or `<reporting>`.
+
+### pom.xml parsing
+
+The script parses `pom.xml` as plain text and expects each tag on one line, as `<tag>value</tag>`. `extract_field()`
+implements three rules:
+
+- **`artifactId`:** the first occurrence outside the `<parent>` block.
+- **`version`:** the first occurrence outside the `<parent>` block. It is read only from the root `pom.xml` of a
+  module.
+- **`groupId`:** the first literal value outside the `<parent>` block, skipping values that contain `${`, read up to
+  the first `<dependencies>`, `<build>`, `<profiles>`, or `<reporting>`. When there is none, the `<groupId>` inside
+  `<parent>` is used.
+
+A `pom.xml` without an `artifactId` is skipped. An artifact without a `groupId` is listed as its `artifactId` alone.
+
+### Monorepo collection
+
+`_collect_monorepo()` selects every path that ends with `pom.xml` and contains a `/`, at any depth, so the root
+`pom.xml` is excluded. The first path component is the module name, and every `pom.xml` under it adds an artifact to
+that module. The module version comes from `<module>/pom.xml`.
+
+### Single-product collection
+
+`_collect_product()` selects the root `pom.xml` and the `pom.xml` files exactly one directory below it. The module name
+is the name of the clone directory. The version comes from the root `pom.xml`, and every selected file adds an artifact.
+
+### Version computation
+
+A version counts only when it contains `-SNAPSHOT`; otherwise the module has no version on that branch. For an LTS
+branch, `released_version()` removes the `-SNAPSHOT` suffix, converts the part after the last dot with `int()`, and
+decrements it: `X.Y.N-SNAPSHOT` becomes `X.Y.(N-1)`. With `N` equal to 0 the result is `X.Y.-1`, and a part that is not
+a number raises `ValueError`. For `main`, `collect_java_branch()` is called with `raw_version=True` and keeps the
+`-SNAPSHOT` string unchanged.
+
+### Merging, ordering, and errors
+
+For each branch, `collect_java()` merges the per-repository results into one dictionary keyed by module name, so a
+later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all LTS branches
+and `main`, so a module row lists every artifact seen on any branch. Versions are stored per module, so each of those
+artifacts gets the module's version in every column and in every export file.
+
+`subprocess.CalledProcessError` and `RuntimeError` from `collect_java_branch()` are caught and ignored, which leaves
+the cells of that repository and branch empty. Other exceptions are not caught: a repository missing from the
+workspace fails in `get_lts_branches()`, and a version that `released_version()` cannot convert raises `ValueError`.
+Both stop the script.
+
+An empty list file prints `No repos found in Java repos file.` and returns `None`.
+
+Modules are ordered by the position of a repository with the same name in the list file. Modules whose name matches no
+repository, such as the modules of a monorepo, come after them in the order they were first found. Artifacts within a
+module are sorted alphabetically.
+
+## Go collection
+
+### Cloning
+
+`collect_go()` clones the repositories of one list file in parallel, with `ThreadPoolExecutor(max_workers=8)`, into a
+temporary directory that is deleted when collection ends. Each clone fetches history and tags with no working tree.
+File contents are left out of the clone, and git fetches the few it needs, such as `go.mod`, on demand:
+
+```text
+git clone --filter=blob:none --no-checkout https://x-token-auth:<GH_TOKEN>@github.com/<org>/<repo>.git
+```
+
+The token is read from the `GH_TOKEN` environment variable. When it is empty, `main()` prints
+`WARNING: GH_TOKEN not set; Go repo cloning may fail` and clones without a token.
+
+### Module discovery
+
+The main ref (`main_ref`) is `origin/main`, or `origin/master` when `main` does not exist. `_find_go_modules()` lists
+all paths at that ref with `git ls-tree -r --name-only`, keeps every `go.mod` without filtering, and sorts them by
+depth. For each one it reads the file with `git show <ref>:<path>` and takes the value of the `module` directive. The
+subdirectory of the `go.mod` is kept with the module path for tag matching. A repository with no main ref or no
+`go.mod` returns no entries and is left out of the tab.
+
+Modules are discovered on the main ref only, and the same module list is used for every LTS branch.
+
+### Tag selection
+
+`_latest_semver_tag()` lists the tags reachable from a ref in descending version order:
+
+```text
+git tag --merged <ref> --sort=-version:refname
+```
+
+For a root module it returns the first tag that starts with `v` followed by a digit. For a module in `<subdir>`, it
+returns the first tag that starts with `<subdir>/v` followed by a digit, with the `<subdir>/` prefix removed. With
+the default git configuration, `version:refname` sorts a pre-release such as `v1.2.0-rc1` above `v1.2.0`, so a
+pre-release tag can be selected. The LTS
+branches of a repository are the ones `get_lts_branches()` finds in the clone, queried as `origin/<branch>`. The `main`
+column uses the main ref.
+
+### Merging, ordering, and errors
+
+The Go columns are the sorted union of the branches on which at least one module has a tag. A branch with no matching
+tag in any repository of the list file gets no column.
+
+Repositories are ordered by their position in the list file, and modules within a repository by the depth of their
+`go.mod`. Versions are keyed by module path, so two repositories that declare the same module path overwrite each
+other's versions.
+
+A failed clone prints `WARNING: failed to clone <org>/<repo>: exit code <n>`, and any other exception while reading a
+clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An exception that escapes the worker prints
+`WARNING: unexpected error for <org>/<repo>: <error>`. In each case the repository is left out.
+
+## Data passed to the templates
+
+`collect_java()` returns:
+
+| Key             | Value |
+|-----------------|-------|
+| `branches`      | Sorted list of `lts/*` branch names. |
+| `modules`       | Ordered list of module names. |
+| `artifacts`     | Module name to sorted list of `groupId:artifactId`. |
+| `versions`      | Branch name to a dictionary of module name to released version. |
+| `main_versions` | Module name to the `-SNAPSHOT` version on `main`. |
+| `export_prefix` | `java_libs_` or `java_services_`, added by `main()`. |
+
+`collect_go()` returns:
+
+| Key             | Value |
+|-----------------|-------|
+| `branches`      | Sorted list of `lts/*` branch names. |
+| `repos`         | Ordered list of repository names, without the organization. |
+| `repo_modules`  | Repository name to the list of its module paths. |
+| `versions`      | Branch name to a dictionary of module path to tag. |
+| `main_versions` | Module path to the tag on the main ref. |
+| `export_prefix` | `go_libs_` or `go_services_`, added by `main()`. |
+
+## Export files
+
+`write_java_export_files()` and `write_go_export_files()` write one file per LTS branch and one for `main` into the
+directory of the output HTML file. The branch file name is `<export_prefix>` followed by the branch name with `/`
+replaced by `_` and the `.txt` extension. The `main` file is `<export_prefix>main_snapshot.txt` for Java and
+`<export_prefix>main.txt` for Go. The templates build the same names for the `↓ export` links.
+
+Lines follow the module order of the table. A Java module contributes one `groupId:artifactId:version` line per
+artifact, and a Go module one `module/path@tag` line. Modules without a version are skipped. Lines are joined with
+`\n`, with no trailing newline.
+
+## HTML rendering
+
+`generate_html()` loads the templates from the script directory with `trim_blocks` and `lstrip_blocks` and passes the
+four group dictionaries, any of which can be `None`, and the generation time in UTC.
+
+`report.html.j2` switches tabs with CSS only: one hidden radio input per tab and sibling selectors that show the
+matching pane. The first tab with data is checked. When only one group has data, the template renders its table without
+the tab bar. `java-table.html.j2` and `go-table.html.j2` render one row per artifact or module and merge the first cell
+of a module or repository with `rowspan`.
+
+## Automation
+
+The workflow `.github/workflows/lts-versions-report.yml` runs on the schedule `0 3 * * *` and on `workflow_dispatch`:
+
+1. Checks out this repository into `infra`.
+2. Clones every repository from `java-libs-repos.txt` and `java-services-repos.txt` into the workspace with
+   `git clone --filter=blob:none`, then runs `git fetch --all --prune`. These clones have a checked-out working tree,
+   which repository kind detection reads. Git fetches the `pom.xml` contents of other branches on demand when the
+   script runs `git archive`.
+3. Installs `jinja2` and runs the script with all four list files, `--java-workspace "$GITHUB_WORKSPACE"`, and the
+   output `_site/index.html`. The script clones the Go repositories itself.
+4. Deploys `_site/` with `peaceiris/actions-gh-pages` to the `lts-versions/` directory of the `gh-pages` branch, with
+   `keep_files: true` so other content of the branch stays.
+
+The `GH_ACCESS_TOKEN` secret authenticates the Java clones and is passed to the script as `GH_TOKEN` for the Go clones.
+The deployment uses the workflow's `GITHUB_TOKEN`.
