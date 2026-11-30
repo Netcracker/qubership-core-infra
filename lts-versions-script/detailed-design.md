@@ -166,8 +166,14 @@ git tag --merged <ref> --sort=-version:refname
 For a root module it returns the first tag that starts with `v` followed by a digit. For a module in `<subdir>`, it
 returns the first tag that starts with `<subdir>/v` followed by a digit, with the `<subdir>/` prefix removed. With
 the default git configuration, `version:refname` sorts a pre-release such as `v1.2.0-rc1` above `v1.2.0`, so a
-pre-release tag can be selected. The major version of the tag is not compared with the `/vN` suffix of the module
-path.
+pre-release tag can be selected.
+
+`_collect_one_go_repo()` passes the major version of the module path to `_latest_semver_tag()`. `_module_major()`
+reads it from a `/vN` suffix with `N` of 2 or more, and then only tags whose version part starts with `vN.` match. A
+path without such a suffix gets no major version and matches any tag, so Go services whose paths have no suffix keep
+their `v2.*` tags. When a module with a major version has no matching tag on a ref, its version on that ref is the
+`NOT_PUBLISHED` placeholder, `not published yet`. A module without a major version and without a tag gets no version
+on that ref.
 
 The LTS branches of a repository are the ones `get_lts_branches()` finds in the clone, queried as `origin/<branch>`.
 The `main` column uses the main ref.
@@ -175,7 +181,7 @@ The `main` column uses the main ref.
 ### Merging, ordering, and errors
 
 The Go columns are the sorted union of the branches on which at least one module has a tag. A branch with no matching
-tag in any repository of the list file gets no column.
+tag in any repository of the list file gets no column, even when some module has the `NOT_PUBLISHED` placeholder on it.
 
 Repositories are ordered by their position in the list file. Modules within a repository are ordered by the depth of
 their `go.mod`, then by the path of the `go.mod`, and then by module path. The `go.mod` location comes from the first
@@ -208,8 +214,8 @@ clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An ex
 | `branches`      | Sorted list of `lts/*` branch names. |
 | `repos`         | Ordered list of repository names, without the organization. |
 | `repo_modules`  | Repository name to the list of its module paths. |
-| `versions`      | Branch name to a dictionary of module path to tag. |
-| `main_versions` | Module path to the tag on the main ref. |
+| `versions`      | Branch name to a dictionary of module path to tag or `NOT_PUBLISHED`. |
+| `main_versions` | Module path to the tag or `NOT_PUBLISHED` on the main ref. |
 | `export_prefix` | `go_libs_` or `go_services_`, added by `main()`. |
 
 ## Export files
@@ -220,18 +226,20 @@ replaced by `_` and the `.txt` extension. The `main` file is `<export_prefix>mai
 `<export_prefix>main.txt` for Go. The templates build the same names for the `↓ export` links.
 
 Lines follow the module order of the table. A Java module contributes one `groupId:artifactId:version` line per
-artifact, and a Go module one `module/path@tag` line. Modules without a version are skipped. Lines are joined with
-`\n`, with no trailing newline.
+artifact, and a Go module one `module/path@tag` line, where the tag can be the `NOT_PUBLISHED` placeholder. Modules
+without a version are skipped. Lines are joined with `\n`, with no trailing newline.
 
 ## HTML rendering
 
 `generate_html()` loads the templates from the script directory with `trim_blocks` and `lstrip_blocks` and passes the
-four group dictionaries, any of which can be `None`, and the generation time in UTC.
+four group dictionaries, any of which can be `None`, the generation time in UTC, and the `NOT_PUBLISHED` placeholder as
+`not_published`.
 
 `report.html.j2` switches tabs with CSS only: one hidden radio input per tab and sibling selectors that show the
 matching pane. The first tab with data is checked. When only one group has data, the template renders its table without
 the tab bar. `java-table.html.j2` and `go-table.html.j2` render one row per artifact or module and merge the first cell
-of a module or repository with `rowspan`.
+of a module or repository with `rowspan`. `go-table.html.j2` renders a cell that holds `not_published` with the `unpub`
+class instead of the version badge.
 
 ## Automation
 

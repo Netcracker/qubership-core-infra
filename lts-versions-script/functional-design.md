@@ -54,8 +54,9 @@ Every tab has the same columns:
 
 The set of LTS columns is the union across all repositories of the tab. A Java tab shows every `lts/*` branch that
 exists in at least one of its repositories. A Go tab shows a branch when at least one of its modules has a release tag
-on that branch. A cell shows `—` when the repository has no such branch, the branch does not declare that Go module
-path, or no version could be determined on it.
+on that branch; a `not published yet` cell alone does not add a column. A cell shows `—` when the repository has no
+such branch, the branch does not declare that Go module path, or no version could be determined on it. A Go module
+path ending in `/vN` shows `not published yet` instead when it has no `vN.*` tag, as described under [Go](#go).
 
 ## What a version means
 
@@ -85,7 +86,8 @@ The script decides what a module is from the layout of each repository, whicheve
 A Go tab has one row per Go module path, grouped by repository. A repository with several `go.mod` files shows one row
 per module.
 
-- **LTS column.** The highest tag reachable from that branch whose name is `v` followed by a digit.
+- **LTS column.** The highest tag reachable from that branch whose name is `v` followed by a digit. For a module path
+  that ends in `/vN` with `N` of 2 or more, only tags `vN.*` count.
 - **`main` column.** The same tag for `main`, or for `master` where the repository has no `main`. This is the latest
   tag, not a development version.
 
@@ -97,9 +99,10 @@ between branches, for example after a move from `.../v2` to `.../v3` on `main`, 
 cell of a branch that does not declare that path shows `—`. For a module in a subdirectory, the report uses tags of
 the form `<subdirectory>/vX.Y.Z` and shows them as `vX.Y.Z`.
 
-The tag is not matched against the major version in the module path. After a major version bump on `main` and before
-the first tag of the new major version, the `main` column pairs the new path with the last tag of the old major
-version, such as `.../v3` with `v2.12.0`.
+When a branch declares a module path ending in `/vN` but has no `vN.*` tag, the cell shows `not published yet`. This
+happens after a major version bump, for example `.../v3` on `main` before `v3.0.0` is tagged. A module path without a
+`/vN` suffix accepts tags of any major version, because Go services in the report tag `v2.*` releases on such paths.
+When such a module has no tag on the branch, the cell shows `—`.
 
 ## Export files
 
@@ -114,8 +117,9 @@ written next to the report page.
 | Go Services   | `go_services_lts_25.3.txt`   | `go_services_main.txt`            |
 
 A Java file has one `groupId:artifactId:version` line per artifact, with the version of its module. Like the table, it
-can list an artifact that does not exist on that branch. A Go file has one `module/path@vX.Y.Z` line per module. A row
-whose cell shows `—` has no line in the file.
+can list an artifact that does not exist on that branch. A Go file has one `module/path@vX.Y.Z` line per module, and a
+module whose cell shows `not published yet` gets the line `module/path@not published yet`. A row whose cell shows `—`
+has no line in the file.
 
 ## Running the report locally
 

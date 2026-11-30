@@ -13,6 +13,7 @@ import argparse
 import concurrent.futures
 import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -25,6 +26,8 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
+
+NOT_PUBLISHED = 'not published yet'
 
 
 # ── Git helpers ───────────────────────────────────────────────────────────────
@@ -288,11 +291,20 @@ def _find_go_modules(repo, ref):
     return modules
 
 
-def _latest_semver_tag(repo, ref, subdir=''):
-    """Latest semver tag reachable from ref, optionally scoped to a subdir.
+def _module_major(module_path):
+    """Major version from the /vN suffix of a module path, or None when the path has no /vN suffix with N >= 2."""
+    match = re.search(r'/v(\d+)$', module_path)
+    if match and int(match.group(1)) >= 2:
+        return int(match.group(1))
+    return None
+
+
+def _latest_semver_tag(repo, ref, subdir='', major=None):
+    """Latest semver tag reachable from ref, optionally scoped to a subdir and to a major version.
 
     For a subdir module, tags look like 'subdir/vX.Y.Z'; the returned value
-    strips the prefix and returns 'vX.Y.Z'.
+    strips the prefix and returns 'vX.Y.Z'. When major is set, only tags
+    'v<major>.Y.Z' match.
     """
     if not ref_exists(repo, ref):
         return None
@@ -304,12 +316,16 @@ def _latest_semver_tag(repo, ref, subdir=''):
     for tag in tags:
         tag = tag.strip()
         if subdir:
-            tag_prefix = subdir + '/v'
-            if tag.startswith(tag_prefix) and tag[len(tag_prefix):len(tag_prefix) + 1].isdigit():
-                return tag[len(subdir) + 1:]
+            if not tag.startswith(subdir + '/'):
+                continue
+            version = tag[len(subdir) + 1:]
         else:
-            if tag and tag[0] == 'v' and len(tag) > 1 and tag[1].isdigit():
-                return tag
+            version = tag
+        if not (version.startswith('v') and version[1:2].isdigit()):
+            continue
+        if major is not None and not version.startswith(f'v{major}.'):
+            continue
+        return version
     return None
 
 
@@ -337,9 +353,12 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
             for subdir, module_path in _find_go_modules(repo, ref):
                 module = modules.setdefault(
                     module_path, {'subdir': subdir, 'branch_versions': {}, 'main_version': None})
-                tag = _latest_semver_tag(repo, ref, subdir=subdir)
+                major = _module_major(module_path)
+                tag = _latest_semver_tag(repo, ref, subdir=subdir, major=major)
                 if not tag:
-                    continue
+                    if major is None:
+                        continue
+                    tag = NOT_PUBLISHED
                 if branch is None:
                     module['main_version'] = tag
                 else:
@@ -388,7 +407,7 @@ def collect_go(repos_file, token):
         repo_name = org_repo.split('/')[-1]
         if repo_name in raw:
             for _, bv, _ in raw[repo_name]:
-                all_branches.update(bv.keys())
+                all_branches.update(b for b, v in bv.items() if v != NOT_PUBLISHED)
 
     file_order      = {r.split('/')[-1]: i for i, r in enumerate(org_repos)}
     branches_sorted = sorted(all_branches)
@@ -474,6 +493,7 @@ def generate_html(java_libs_data, java_services_data, go_libs_data, go_services_
         java_services=java_services_data,
         go_libs=go_libs_data,
         go_services=go_services_data,
+        not_published=NOT_PUBLISHED,
     )
     output_path.write_text(html, encoding='utf-8')
 
