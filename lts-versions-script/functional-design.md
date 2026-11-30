@@ -19,7 +19,7 @@ the export files of the latest run. The page header shows when the report was ge
 
 ## Repositories in the report
 
-The report covers four groups of repositories. Each group has its own list file next to the script and its own tab in
+The report covers four groups of repositories. Each group has its own list file in `configs/` and its own tab in
 the report.
 
 | Tab           | List file                 | Contents                     |
@@ -131,11 +131,11 @@ environment variable.
 ```bash
 pip install jinja2
 GH_TOKEN=<token> python3 lts-versions.py _site/index.html \
-  --java-libs-repos     java-libs-repos.txt \
-  --java-services-repos java-services-repos.txt \
+  --java-libs-repos     configs/java-libs-repos.txt \
+  --java-services-repos configs/java-services-repos.txt \
   --java-workspace      <directory with Java clones> \
-  --go-libs-repos       go-libs-repos.txt \
-  --go-services-repos   go-services-repos.txt
+  --go-libs-repos       configs/go-libs-repos.txt \
+  --go-services-repos   configs/go-services-repos.txt
 ```
 
 | Argument                | Meaning |

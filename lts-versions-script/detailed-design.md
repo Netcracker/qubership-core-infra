@@ -9,10 +9,11 @@ how to run it is described in [the functional design](functional-design.md).
 ```text
 lts-versions-script/
 ├── lts-versions.py           # single entry point
-├── java-libs-repos.txt       # Netcracker/repo lines for the Java Libs tab
-├── java-services-repos.txt   # Netcracker/repo lines for the Java Services tab
-├── go-libs-repos.txt         # Netcracker/repo lines for the Go Libs tab
-├── go-services-repos.txt     # Netcracker/repo lines for the Go Services tab
+├── configs/
+│   ├── java-libs-repos.txt       # Netcracker/repo lines for the Java Libs tab
+│   ├── java-services-repos.txt   # Netcracker/repo lines for the Java Services tab
+│   ├── go-libs-repos.txt         # Netcracker/repo lines for the Go Libs tab
+│   └── go-services-repos.txt     # Netcracker/repo lines for the Go Services tab
 ├── report.html.j2            # top-level Jinja2 template: page shell and tabs
 ├── java-table.html.j2        # table of one Java tab
 ├── go-table.html.j2          # table of one Go tab
@@ -250,9 +251,9 @@ that holds `not_published` with the `unpub` class instead of the version badge.
 The workflow `.github/workflows/lts-versions-report.yml` runs on the schedule `0 3 * * *` and on `workflow_dispatch`:
 
 1. Checks out this repository into `infra`.
-2. Clones every repository from `java-libs-repos.txt` and `java-services-repos.txt` into the workspace with
-   `git clone --filter=blob:none`, then runs `git fetch --all --prune`. These clones have a checked-out working tree,
-   which repository kind detection reads. Git fetches the `pom.xml` contents of other branches on demand when the
+2. Clones every repository from `configs/java-libs-repos.txt` and `configs/java-services-repos.txt` into the
+   workspace with `git clone --filter=blob:none`, then runs `git fetch --all --prune`. These clones have a checked-out
+   working tree, which repository kind detection reads. Git fetches the `pom.xml` contents of other branches on demand when the
    script runs `git archive`.
 3. Installs `jinja2` and runs the script with all four list files, `--java-workspace "$GITHUB_WORKSPACE"`, and the
    output `_site/index.html`. The script clones the Go repositories itself.

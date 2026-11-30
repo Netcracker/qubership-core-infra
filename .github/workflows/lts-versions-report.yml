@@ -22,7 +22,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
         run: |
-          for list in infra/lts-versions-script/java-libs-repos.txt infra/lts-versions-script/java-services-repos.txt; do
+          for list in infra/lts-versions-script/configs/java-libs-repos.txt infra/lts-versions-script/configs/java-services-repos.txt; do
             while IFS= read -r repo || [ -n "$repo" ]; do
               [[ "$repo" =~ ^#|^[[:space:]]*$ ]] && continue
               name="${repo##*/}"
@@ -41,11 +41,11 @@ jobs:
         run: |
           mkdir -p _site
           python3 infra/lts-versions-script/lts-versions.py _site/index.html \
-            --java-libs-repos     infra/lts-versions-script/java-libs-repos.txt \
-            --java-services-repos infra/lts-versions-script/java-services-repos.txt \
+            --java-libs-repos     infra/lts-versions-script/configs/java-libs-repos.txt \
+            --java-services-repos infra/lts-versions-script/configs/java-services-repos.txt \
             --java-workspace      "$GITHUB_WORKSPACE" \
-            --go-libs-repos       infra/lts-versions-script/go-libs-repos.txt \
-            --go-services-repos   infra/lts-versions-script/go-services-repos.txt
+            --go-libs-repos       infra/lts-versions-script/configs/go-libs-repos.txt \
+            --go-services-repos   infra/lts-versions-script/configs/go-services-repos.txt
 
       - name: Deploy to gh-pages (lts-versions/ subpath, replace previous report)
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
