@@ -55,15 +55,16 @@ Every tab has the same columns:
 The set of LTS columns is the union across all repositories of the tab. A Java tab shows every `lts/*` branch that
 exists in at least one of its repositories. A Go tab shows a branch when at least one of its modules has a release tag
 on that branch; a `not published yet` cell alone does not add a column. A cell shows `—` when the repository has no
-such branch, the branch does not declare that Go module path, or no version could be determined on it. A Go module
+such branch, the Java artifact has no `pom.xml` on the branch, the branch does not declare that Go module path, or no
+version could be determined on it. A Go module
 path ending in `/vN` shows `not published yet` instead when it has no `vN.*` tag, as described under [Go](#go).
 
 ## What a version means
 
 ### Java
 
-A Java tab has one row per Maven artifact, grouped by module. A version belongs to the module: every artifact of the
-module shows the module's version in every column, including an artifact that exists only on another branch.
+A Java tab has one row per Maven artifact found on any branch, grouped by module. A version belongs to the module: a
+cell shows the module's version on that branch when the artifact has a `pom.xml` on the branch, and `—` otherwise.
 
 - **LTS column.** The latest version released from that branch. An LTS branch always carries the next patch version in
   development, `X.Y.N-SNAPSHOT`, so the report shows `X.Y.(N-1)`: for `25.3.4-SNAPSHOT` on `lts/25.3`, it shows
@@ -116,10 +117,9 @@ written next to the report page.
 | Go Libs       | `go_libs_lts_25.3.txt`       | `go_libs_main.txt`                |
 | Go Services   | `go_services_lts_25.3.txt`   | `go_services_main.txt`            |
 
-A Java file has one `groupId:artifactId:version` line per artifact, with the version of its module. Like the table, it
-can list an artifact that does not exist on that branch. A Go file has one `module/path@vX.Y.Z` line per module, and a
-module whose cell shows `not published yet` gets the line `module/path@not published yet`. A row whose cell shows `—`
-has no line in the file.
+A Java file has one `groupId:artifactId:version` line per artifact that has a `pom.xml` on that branch, with the
+version of its module. A Go file has one `module/path@vX.Y.Z` line per module, and a module whose cell shows
+`not published yet` gets the line `module/path@not published yet`. A row whose cell shows `—` has no line in the file.
 
 ## Running the report locally
 

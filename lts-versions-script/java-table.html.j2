@@ -21,14 +21,14 @@
         <td class="art">{{ artifact }}</td>
         {% for branch in java.branches %}
         {% set ver = java.versions.get(branch, {}).get(module) %}
-        {% if ver %}
+        {% if ver and artifact in java.branch_artifacts.get(branch, {}).get(module, []) %}
         <td class="ver"><span>{{ ver }}</span></td>
         {% else %}
         <td class="miss">—</td>
         {% endif %}
         {% endfor %}
         {% set snap = java.main_versions.get(module) %}
-        {% if snap %}
+        {% if snap and artifact in java.main_artifacts.get(module, []) %}
         <td class="ver snap"><span>{{ snap }}</span></td>
         {% else %}
         <td class="miss">—</td>

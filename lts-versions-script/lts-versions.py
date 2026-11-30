@@ -217,6 +217,7 @@ def collect_java(repos_file, workspace):
 
     all_artifacts = defaultdict(set)
     versions = {}
+    branch_artifacts = {}
     for branch in branches:
         branch_data = {}
         for repo in repos:
@@ -226,6 +227,7 @@ def collect_java(repos_file, workspace):
             except (subprocess.CalledProcessError, RuntimeError):
                 pass
         versions[branch] = {m: d['version'] for m, d in branch_data.items()}
+        branch_artifacts[branch] = {m: d['artifacts'] for m, d in branch_data.items()}
         for module, d in branch_data.items():
             all_artifacts[module].update(d['artifacts'])
 
@@ -237,6 +239,7 @@ def collect_java(repos_file, workspace):
         except (subprocess.CalledProcessError, RuntimeError):
             pass
     main_versions = {m: d['version'] for m, d in main_data.items()}
+    main_artifacts = {m: d['artifacts'] for m, d in main_data.items()}
     for module, d in main_data.items():
         all_artifacts[module].update(d['artifacts'])
 
@@ -244,7 +247,8 @@ def collect_java(repos_file, workspace):
     modules    = sorted(all_artifacts, key=lambda m: file_order.get(m, len(file_order)))
     artifacts  = {m: sorted(all_artifacts[m]) for m in modules}
     return dict(branches=branches, modules=modules, artifacts=artifacts,
-                versions=versions, main_versions=main_versions)
+                versions=versions, main_versions=main_versions,
+                branch_artifacts=branch_artifacts, main_artifacts=main_artifacts)
 
 
 # ── Go ───────────────────────────────────────────────────────────────────────
@@ -444,18 +448,21 @@ def write_java_export_files(java_data, output_dir, prefix):
     artifacts     = java_data['artifacts']
     versions      = java_data['versions']
     main_versions = java_data['main_versions']
+    branch_artifacts = java_data['branch_artifacts']
+    main_artifacts   = java_data['main_artifacts']
 
-    def write(filename, ver_map):
+    def write(filename, ver_map, art_map):
         lines = []
         for module in modules:
             ver = ver_map.get(module)
             if ver:
-                lines.extend(f'{artifact}:{ver}' for artifact in artifacts[module])
+                present = art_map.get(module, set())
+                lines.extend(f'{artifact}:{ver}' for artifact in artifacts[module] if artifact in present)
         (output_dir / filename).write_text('\n'.join(lines), encoding='utf-8')
 
     for branch in branches:
-        write(prefix + export_filename(branch), versions.get(branch, {}))
-    write(prefix + 'main_snapshot.txt', main_versions)
+        write(prefix + export_filename(branch), versions.get(branch, {}), branch_artifacts.get(branch, {}))
+    write(prefix + 'main_snapshot.txt', main_versions, main_artifacts)
 
 
 def write_go_export_files(go_data, output_dir, prefix):

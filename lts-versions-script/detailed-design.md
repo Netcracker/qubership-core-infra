@@ -113,8 +113,8 @@ a number raises `ValueError`. For `main`, `collect_java_branch()` is called with
 
 For each branch, `collect_java()` merges the per-repository results into one dictionary keyed by module name, so a
 later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all LTS branches
-and `main`, so a module row lists every artifact seen on any branch. Versions are stored per module, so each of those
-artifacts gets the module's version in every column and in every export file.
+and `main`, so a module row lists every artifact seen on any branch. The artifacts of each module are also kept per
+branch and for `main`, and only those get the module's version in that column and in that export file.
 
 `subprocess.CalledProcessError` and `RuntimeError` from `collect_java_branch()` are caught and ignored, which leaves
 the cells of that repository and branch empty. Other exceptions are not caught: a repository missing from the
@@ -205,6 +205,8 @@ clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An ex
 | `artifacts`     | Module name to sorted list of `groupId:artifactId`. |
 | `versions`      | Branch name to a dictionary of module name to released version. |
 | `main_versions` | Module name to the `-SNAPSHOT` version on `main`. |
+| `branch_artifacts` | Branch name to a dictionary of module name to the set of `groupId:artifactId` on that branch. |
+| `main_artifacts` | Module name to the set of `groupId:artifactId` on `main`. |
 | `export_prefix` | `java_libs_` or `java_services_`, added by `main()`. |
 
 `collect_go()` returns:
@@ -226,8 +228,9 @@ replaced by `_` and the `.txt` extension. The `main` file is `<export_prefix>mai
 `<export_prefix>main.txt` for Go. The templates build the same names for the `↓ export` links.
 
 Lines follow the module order of the table. A Java module contributes one `groupId:artifactId:version` line per
-artifact, and a Go module one `module/path@tag` line, where the tag can be the `NOT_PUBLISHED` placeholder. Modules
-without a version are skipped. Lines are joined with `\n`, with no trailing newline.
+artifact listed for that branch in `branch_artifacts` or `main_artifacts`, and a Go module one `module/path@tag` line,
+where the tag can be the `NOT_PUBLISHED` placeholder. Modules without a version are skipped. Lines are joined with
+`\n`, with no trailing newline.
 
 ## HTML rendering
 
@@ -238,8 +241,9 @@ four group dictionaries, any of which can be `None`, the generation time in UTC,
 `report.html.j2` switches tabs with CSS only: one hidden radio input per tab and sibling selectors that show the
 matching pane. The first tab with data is checked. When only one group has data, the template renders its table without
 the tab bar. `java-table.html.j2` and `go-table.html.j2` render one row per artifact or module and merge the first cell
-of a module or repository with `rowspan`. `go-table.html.j2` renders a cell that holds `not_published` with the `unpub`
-class instead of the version badge.
+of a module or repository with `rowspan`. `java-table.html.j2` shows the module version only for an artifact present
+in `branch_artifacts` or `main_artifacts` for that column, and `—` for the rest. `go-table.html.j2` renders a cell
+that holds `not_published` with the `unpub` class instead of the version badge.
 
 ## Automation
 
