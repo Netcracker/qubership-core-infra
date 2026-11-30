@@ -74,7 +74,8 @@ cell shows the module's version on that branch when the artifact has a `pom.xml`
 - **`main` column.** The `-SNAPSHOT` version on the `main` branch exactly as it stands, for example `26.1.0-SNAPSHOT`.
   Java repositories are always read from `main`, and a repository without it shows `—`.
 
-The script decides what a module is from the layout of each repository, whichever list file names it:
+The script decides what a module is from the layout of each repository on each branch, whichever list file names
+it:
 
 - **Repository of independently versioned libraries.** When the `pom.xml` of a top-level subdirectory declares its own
   version, every top-level subdirectory with a `pom.xml` is a separate module with its own version. Its artifacts are
@@ -124,16 +125,14 @@ version of its module. A Go file has one `module/path@vX.Y.Z` line per module, a
 
 ## Running the report locally
 
-The script needs Python 3.9 or later with the `jinja2` package, and `git` on the `PATH`. Java repositories must be
-cloned before the run. The script clones Go repositories itself and authenticates with the token in the `GH_TOKEN`
-environment variable.
+The script needs Python 3.9 or later with the `jinja2` package, and `git` on the `PATH`. The script clones the
+repositories itself and authenticates with the token in the `GH_TOKEN` environment variable.
 
 ```bash
 pip install jinja2
 GH_TOKEN=<token> python3 lts-versions.py _site/index.html \
   --java-libs-repos     configs/java-libs-repos.txt \
   --java-services-repos configs/java-services-repos.txt \
-  --java-workspace      <directory with Java clones> \
   --go-libs-repos       configs/go-libs-repos.txt \
   --go-services-repos   configs/go-services-repos.txt
 ```
@@ -143,7 +142,6 @@ GH_TOKEN=<token> python3 lts-versions.py _site/index.html \
 | `output` (positional)   | Path of the report page. Default: `versions-report.html`. Export files go to the same directory. |
 | `--java-libs-repos`     | List file for the Java Libs tab. |
 | `--java-services-repos` | List file for the Java Services tab. |
-| `--java-workspace`      | Directory that holds a clone of every Java repository, each in a directory named after the repository, with a checked-out working tree and its `lts/*` branches fetched. The script detects the repository layout from the checked-out files. Default: the current directory. |
 | `--go-libs-repos`       | List file for the Go Libs tab. |
 | `--go-services-repos`   | List file for the Go Services tab. |
 
@@ -154,12 +152,11 @@ Pass at least one list file. Each list file adds its tab.
 | Situation | Message | Result |
 |-----------|---------|--------|
 | No list file given | The usage line, then `lts-versions.py: error: specify at least one of --java-libs-repos, --java-services-repos, --go-libs-repos, --go-services-repos` | The script exits with code 2. |
-| `GH_TOKEN` not set while a Go list file is given | `WARNING: GH_TOKEN not set; Go repo cloning may fail` | The script continues. |
-| A Go repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab. |
+| `GH_TOKEN` not set | `WARNING: GH_TOKEN not set; repo cloning may fail` | The script continues. |
+| A repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab. |
 | A Go repository cannot be read after cloning | `WARNING: failed to collect data from Netcracker/<repository>: <error>` | The repository is left out of its tab. |
 | A Go repository has no `go.mod` on any `lts/*` branch or on the branch the `main` column reads | none | The repository is left out of its tab. |
 | A Java repository has no such branch, or git fails to read it | none | Its cells show `—`. |
-| A Java repository is missing from the workspace | A Python traceback ending in `subprocess.CalledProcessError: Command '[...]' returned non-zero exit status 128.` | The script stops and writes no report. |
 | A Java version whose last part is not a number, such as `1.0.Final-SNAPSHOT` on an LTS branch | A Python traceback ending in `ValueError` | The script stops and writes no report. |
 | A Java list file has no repositories | `No repos found in Java repos file.` | The tab is not shown. |
 | No Java repository of a list file has an `lts/*` branch | `No lts/* branches found in Java repos.` | The tab is not shown. |

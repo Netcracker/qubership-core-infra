@@ -5,7 +5,6 @@ Generate HTML report with LTS and main versions for Java and Go repositories.
     lts-versions.py [output.html]
       --java-libs-repos <file>      text file with Netcracker/repo lines (Java libs)
       --java-services-repos <file>  text file with Netcracker/repo lines (Java services)
-      --java-workspace <path>       directory where Java repos are checked out
       --go-libs-repos <file>        text file with Netcracker/repo lines (Go libs)
       --go-services-repos <file>    text file with Netcracker/repo lines (Go services)
 """
@@ -53,6 +52,17 @@ def ref_exists(repo, ref):
         return True
     except subprocess.CalledProcessError:
         return False
+
+
+def _clone_repo(org_repo, token, tmpdir):
+    name = org_repo.split('/')[-1]
+    dest = Path(tmpdir) / name
+    url  = f'https://x-token-auth:{token}@github.com/{org_repo}.git'
+    subprocess.run(
+        ['git', 'clone', '--filter=blob:none', '--no-checkout', url, str(dest)],
+        capture_output=True, check=True,
+    )
+    return dest
 
 
 def read_repos_file(path):
@@ -126,19 +136,23 @@ def _has_own_version(pom_text):
     return False
 
 
-@lru_cache(maxsize=None)
-def is_monorepo(repo):
-    for p in Path(repo).glob('*/pom.xml'):
-        content = p.read_text(encoding='utf-8', errors='replace')
-        if _has_own_version(content):
-            return True
+def is_monorepo(repo, ref, all_paths):
+    top_level_poms = [p for p in all_paths if p.endswith('/pom.xml') and p.count('/') == 1]
+    if not top_level_poms:
+        return False
+    archive = git_bytes(repo, 'archive', ref, *top_level_poms)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar.getmembers():
+            f = tar.extractfile(member)
+            if f is not None and _has_own_version(f.read().decode('utf-8', errors='replace')):
+                return True
     return False
 
 
 def collect_java_branch(repo, branch, raw_version=False):
     ref = get_ref(repo, branch)
     all_paths = git_text(repo, 'ls-tree', '-r', '--name-only', ref).splitlines()
-    if is_monorepo(repo):
+    if is_monorepo(repo, ref, all_paths):
         return _collect_monorepo(repo, ref, all_paths, raw_version)
     else:
         return _collect_product(repo, ref, all_paths, raw_version)
@@ -201,15 +215,34 @@ def _collect_product(repo, ref, all_paths, raw_version):
     return {module_name: {'version': version, 'artifacts': artifacts}}
 
 
-def collect_java(repos_file, workspace):
+def _clone_java_repos(org_repos, token, tmpdir):
+    cloned = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(_clone_repo, r, token, tmpdir): r for r in org_repos}
+        for fut in concurrent.futures.as_completed(futures):
+            org_repo = futures[fut]
+            try:
+                cloned[org_repo] = fut.result()
+            except subprocess.CalledProcessError as e:
+                print(f'  WARNING: failed to clone {org_repo}: exit code {e.returncode}', file=sys.stderr)
+    return [cloned[r] for r in org_repos if r in cloned]
+
+
+def collect_java(repos_file, token):
     org_repos = read_repos_file(repos_file)
-    repos = [Path(workspace) / r.split('/')[-1] for r in org_repos]
-    if not repos:
+    if not org_repos:
         print('No repos found in Java repos file.', file=sys.stderr)
         return None
 
+    print(f'Java: cloning {len(org_repos)} repositories...')
+    with tempfile.TemporaryDirectory(prefix='java-repos-') as tmpdir:
+        repos = _clone_java_repos(org_repos, token, tmpdir)
+        return _collect_java_from_clones(org_repos, repos)
+
+
+def _collect_java_from_clones(org_repos, repos):
     all_branch_sets = [set(get_lts_branches(r)) for r in repos]
-    branches = sorted(set.union(*all_branch_sets))
+    branches = sorted(set().union(*all_branch_sets))
     if not branches:
         print('No lts/* branches found in Java repos.', file=sys.stderr)
         return None
@@ -252,17 +285,6 @@ def collect_java(repos_file, workspace):
 
 
 # ── Go ───────────────────────────────────────────────────────────────────────
-
-def _clone_go_repo(org_repo, token, tmpdir):
-    name = org_repo.split('/')[-1]
-    dest = Path(tmpdir) / name
-    url  = f'https://x-token-auth:{token}@github.com/{org_repo}.git'
-    subprocess.run(
-        ['git', 'clone', '--filter=blob:none', '--no-checkout', url, str(dest)],
-        capture_output=True, check=True,
-    )
-    return dest
-
 
 def _find_go_modules(repo, ref):
     """Return list of (subdir, module_path) for every go.mod found at ref.
@@ -337,7 +359,7 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
     """Return list of (module_path, branch_versions, main_version) for each module path declared by a go.mod on any LTS
     branch or on the main ref."""
     try:
-        repo = _clone_go_repo(org_repo, token, tmpdir)
+        repo = _clone_repo(org_repo, token, tmpdir)
     except subprocess.CalledProcessError as e:
         print(f'  WARNING: failed to clone {org_repo}: exit code {e.returncode}', file=sys.stderr)
         return []
@@ -515,8 +537,6 @@ def main():
     )
     parser.add_argument('--java-libs-repos',     metavar='FILE')
     parser.add_argument('--java-services-repos',  metavar='FILE')
-    parser.add_argument('--java-workspace',       metavar='PATH', default='.',
-                        help='directory where Java repos are checked out (default: .)')
     parser.add_argument('--go-libs-repos',        metavar='FILE')
     parser.add_argument('--go-services-repos',    metavar='FILE')
     args = parser.parse_args()
@@ -529,21 +549,21 @@ def main():
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
 
+    token = os.environ.get('GH_TOKEN', '')
+    if not token:
+        print('WARNING: GH_TOKEN not set; repo cloning may fail', file=sys.stderr)
+
     java_libs_data = java_services_data = None
     if args.java_libs_repos:
-        java_libs_data = collect_java(args.java_libs_repos, args.java_workspace)
+        java_libs_data = collect_java(args.java_libs_repos, token)
         if java_libs_data:
             java_libs_data['export_prefix'] = 'java_libs_'
     if args.java_services_repos:
-        java_services_data = collect_java(args.java_services_repos, args.java_workspace)
+        java_services_data = collect_java(args.java_services_repos, token)
         if java_services_data:
             java_services_data['export_prefix'] = 'java_services_'
 
-    token = os.environ.get('GH_TOKEN', '')
     go_libs_data = go_services_data = None
-    if args.go_libs_repos or args.go_services_repos:
-        if not token:
-            print('WARNING: GH_TOKEN not set; Go repo cloning may fail', file=sys.stderr)
     if args.go_libs_repos:
         go_libs_data = collect_go(args.go_libs_repos, token)
         if go_libs_data:

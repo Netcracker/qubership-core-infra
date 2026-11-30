@@ -37,18 +37,19 @@ Each `collect_*` call returns a dictionary (see [Data passed to the templates](#
 are `None`, the script prints `ERROR: no data collected from any repository.` and exits with code 1 before writing any
 file.
 
-Every git call except the clone in `_clone_go_repo()` goes through `git_text()` and `git_bytes()`, which run
+Every git call except the clone in `_clone_repo()` goes through `git_text()` and `git_bytes()`, which run
 `git -C <repo> ...` with `check=True` and `capture_output=True`. A failing command raises
 `subprocess.CalledProcessError`, and its stderr is not printed. `ref_exists()` wraps `git rev-parse --verify` and is
 cached with `lru_cache` per repository and ref.
 
 ## Java collection
 
-### Workspace and git access
+### Cloning and git access
 
-The script does not clone Java repositories. `collect_java()` maps each `Netcracker/<repo>` line to
-`<java-workspace>/<repo>` and reads everything from git objects, so the checked-out working tree is used only for
-repository kind detection.
+`collect_java()` clones the repositories of one list file in parallel into a temporary directory, the same way
+`collect_go()` does (see [Cloning](#cloning)), and keeps the clones that succeeded in the order of the list file. A
+failed clone prints `WARNING: failed to clone <org>/<repo>: exit code <n>`, and the repository is left out. The clones
+have no working tree; everything is read from git objects.
 
 For each repository and branch, two git processes read all the `pom.xml` files at once:
 
@@ -61,17 +62,17 @@ git archive <ref> <pom paths>        # one tar stream with the selected pom.xml 
 
 `get_lts_branches()` runs `git branch -a --list '*lts/*'`, strips the `remotes/origin/` prefix, and keeps the names
 that start with `lts/`. The Java columns are the sorted union of these names across all repositories of the list file,
-so a branch appears even if no repository yields a version on it. When the union is empty, `collect_java()` prints
-`No lts/* branches found in Java repos.` and returns `None`.
+so a branch appears even if no repository yields a version on it. When the union is empty,
+`_collect_java_from_clones()` prints `No lts/* branches found in Java repos.` and returns `None`.
 
 `get_ref()` resolves a branch by trying `origin/<branch>` and then `<branch>` with `git rev-parse`, and raises
 `RuntimeError` when neither exists. The `main` column always reads the branch `main`; there is no fallback to `master`.
 
 ### Repository kind detection
 
-`is_monorepo()` globs `*/pom.xml` in the working tree of the clone. If any of these files has its own version
-(`_has_own_version()`), the repository is a monorepo of libraries; otherwise it is a single-product repository. The
-result is cached per repository and applies to every branch, although it is computed from the checked-out branch only.
+`is_monorepo()` reads the `pom.xml` files one directory below the root of the branch being collected, with
+`git archive`. If any of these files has its own version (`_has_own_version()`), the repository is a monorepo of
+libraries on that branch; otherwise it is a single-product repository. The check runs for every branch separately.
 
 `_has_own_version()` scans the file line by line, skips the `<parent>` block, and returns `True` on the first line that
 holds both `<version>` and `</version>`. It returns `False` once it reaches `<dependencies>`, `<dependencyManagement>`,
@@ -112,15 +113,14 @@ a number raises `ValueError`. For `main`, `collect_java_branch()` is called with
 
 ### Merging, ordering, and errors
 
-For each branch, `collect_java()` merges the per-repository results into one dictionary keyed by module name, so a
-later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all LTS branches
+For each branch, `_collect_java_from_clones()` merges the per-repository results into one dictionary keyed by module
+name, so a later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all LTS branches
 and `main`, so a module row lists every artifact seen on any branch. The artifacts of each module are also kept per
 branch and for `main`, and only those get the module's version in that column and in that export file.
 
 `subprocess.CalledProcessError` and `RuntimeError` from `collect_java_branch()` are caught and ignored, which leaves
-the cells of that repository and branch empty. Other exceptions are not caught: a repository missing from the
-workspace fails in `get_lts_branches()`, and a version that `released_version()` cannot convert raises `ValueError`.
-Both stop the script.
+the cells of that repository and branch empty. Other exceptions are not caught: a version that `released_version()`
+cannot convert raises `ValueError` and stops the script.
 
 An empty list file prints `No repos found in Java repos file.` and returns `None`.
 
@@ -132,16 +132,17 @@ module are sorted alphabetically.
 
 ### Cloning
 
-`collect_go()` clones the repositories of one list file in parallel, with `ThreadPoolExecutor(max_workers=8)`, into a
-temporary directory that is deleted when collection ends. Each clone fetches history and tags with no working tree.
-File contents are left out of the clone, and git fetches the few it needs, such as `go.mod`, on demand:
+`collect_go()` clones the repositories of one list file with `_clone_repo()`, in parallel, with
+`ThreadPoolExecutor(max_workers=8)`, into a temporary directory that is deleted when collection ends. Each clone
+fetches history and tags with no working tree. File contents are left out of the clone, and git fetches the few it
+needs, such as `go.mod`, on demand:
 
 ```text
 git clone --filter=blob:none --no-checkout https://x-token-auth:<GH_TOKEN>@github.com/<org>/<repo>.git
 ```
 
 The token is read from the `GH_TOKEN` environment variable. When it is empty, `main()` prints
-`WARNING: GH_TOKEN not set; Go repo cloning may fail` and clones without a token.
+`WARNING: GH_TOKEN not set; repo cloning may fail` and clones without a token. Java clones use the same token.
 
 ### Module discovery
 
@@ -251,16 +252,12 @@ that holds `not_published` with the `unpub` class instead of the version badge.
 The workflow `.github/workflows/lts-versions-report.yml` runs on the schedule `0 3 * * *` and on `workflow_dispatch`:
 
 1. Checks out this repository into `infra`.
-2. Clones every repository from `configs/java-libs-repos.txt` and `configs/java-services-repos.txt` into the
-   workspace with `git clone --filter=blob:none`, then runs `git fetch --all --prune`. These clones have a checked-out
-   working tree, which repository kind detection reads. Git fetches the `pom.xml` contents of other branches on demand when the
-   script runs `git archive`.
-3. Installs `jinja2` and runs the script with all four list files, `--java-workspace "$GITHUB_WORKSPACE"`, and the
-   output `_site/index.html`. The script clones the Go repositories itself.
-4. Deploys `_site/` with `peaceiris/actions-gh-pages` to the `lts-versions/` directory of the `gh-pages` branch, with
+2. Installs `jinja2` and runs the script with all four list files and the output `_site/index.html`. The script
+   clones the Java and Go repositories itself.
+3. Deploys `_site/` with `peaceiris/actions-gh-pages` to the `lts-versions/` directory of the `gh-pages` branch, with
    `keep_files: false`. The action then runs `git rm -r` inside `lts-versions/` only, so files that the current run
    did not write, such as exports of a removed LTS branch, are deleted, and other content of the branch, such as
    `pr-report/`, stays.
 
-The `GH_ACCESS_TOKEN` secret authenticates the Java clones and is passed to the script as `GH_TOKEN` for the Go clones.
+The `GH_ACCESS_TOKEN` secret is passed to the script as `GH_TOKEN` and authenticates all clones.
 The deployment uses the workflow's `GITHUB_TOKEN`.

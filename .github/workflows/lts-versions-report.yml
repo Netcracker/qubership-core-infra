@@ -18,20 +18,6 @@ jobs:
         with:
           path: infra
 
-      - name: Clone Java repos
-        env:
-          TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
-        run: |
-          for list in infra/lts-versions-script/configs/java-libs-repos.txt infra/lts-versions-script/configs/java-services-repos.txt; do
-            while IFS= read -r repo || [ -n "$repo" ]; do
-              [[ "$repo" =~ ^#|^[[:space:]]*$ ]] && continue
-              name="${repo##*/}"
-              git clone --quiet --filter=blob:none \
-                "https://x-token-auth:$TOKEN@github.com/$repo.git" "$name"
-              git -C "$name" fetch --all --prune --quiet
-            done < "$list"
-          done
-
       - name: Install dependencies
         run: pip install jinja2
 
@@ -43,7 +29,6 @@ jobs:
           python3 infra/lts-versions-script/lts-versions.py _site/index.html \
             --java-libs-repos     infra/lts-versions-script/configs/java-libs-repos.txt \
             --java-services-repos infra/lts-versions-script/configs/java-services-repos.txt \
-            --java-workspace      "$GITHUB_WORKSPACE" \
             --go-libs-repos       infra/lts-versions-script/configs/go-libs-repos.txt \
             --go-services-repos   infra/lts-versions-script/configs/go-services-repos.txt
 
