@@ -54,6 +54,20 @@
         "minor"
       ],
       "enabled": true
+    },
+    {
+      "description": "qubership-workflow-hub ships every action under one tag. Patch-only left the reusable workflows on the last patch of an old line. container-package-cleanup 3.x changes retention patterns and is reviewed on its own.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "/^netcracker\\/qubership-workflow-hub(\\/.*)?$/i"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "enabled": true
     }
   ]
 }
