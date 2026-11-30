@@ -229,8 +229,8 @@ replaced by `_` and the `.txt` extension. The `main` file is `<export_prefix>mai
 
 Lines follow the module order of the table. A Java module contributes one `groupId:artifactId:version` line per
 artifact listed for that branch in `branch_artifacts` or `main_artifacts`, and a Go module one `module/path@tag` line,
-where the tag can be the `NOT_PUBLISHED` placeholder. Modules without a version are skipped. Lines are joined with
-`\n`, with no trailing newline.
+where the tag can be the `NOT_PUBLISHED` placeholder. Modules without a version are skipped. Every line, including the
+last, ends with `\n`, and a list with no lines is an empty file.
 
 ## HTML rendering
 

@@ -458,7 +458,7 @@ def write_java_export_files(java_data, output_dir, prefix):
             if ver:
                 present = art_map.get(module, set())
                 lines.extend(f'{artifact}:{ver}' for artifact in artifacts[module] if artifact in present)
-        (output_dir / filename).write_text('\n'.join(lines), encoding='utf-8')
+        (output_dir / filename).write_text(''.join(f'{line}\n' for line in lines), encoding='utf-8')
 
     for branch in branches:
         write(prefix + export_filename(branch), versions.get(branch, {}), branch_artifacts.get(branch, {}))
@@ -479,7 +479,7 @@ def write_go_export_files(go_data, output_dir, prefix):
                 ver = ver_map.get(mod_path)
                 if ver:
                     lines.append(f'{mod_path}@{ver}')
-        (output_dir / filename).write_text('\n'.join(lines), encoding='utf-8')
+        (output_dir / filename).write_text(''.join(f'{line}\n' for line in lines), encoding='utf-8')
 
     for branch in branches:
         write(prefix + export_filename(branch), versions.get(branch, {}))
