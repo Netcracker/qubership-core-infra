@@ -166,7 +166,6 @@ com.netcracker.cloud:microservice-restclient-resttemplate:7.2.9
 com.netcracker.cloud:microservice-restclient-test-utils:7.2.9
 com.netcracker.cloud:microservice-restclient-webclient:7.2.9
 com.netcracker.cloud:netcracker-spring-boot-starter-parent:12.2.9
-com.netcracker.cloud:qubership-spring-boot-starter-parent:12.2.9
 com.netcracker.cloud.security.core.utils:core-utils-aggregator:3.2.9
 com.netcracker.cloud.security.core.utils:k8s-utils:3.2.9
 com.netcracker.cloud.security.core.utils:tls-utils:3.2.9
@@ -252,12 +251,5 @@ com.netcracker.cloud:core-internal-bom:1.1.9
 com.netcracker.cloud:core-internal-boms:1.1.9
 com.netcracker.cloud:core-quarkus-internal-bom:1.1.9
 com.netcracker.cloud:core-spring-internal-bom:1.1.9
-com.example:aggregator:1.1.9
-com.example:api:1.1.9
-com.example:reactor-aggregator-it:1.1.9
-com.example:reactor-aggregator-it-parallel:1.1.9
-com.example:service:1.1.9
 com.netcracker.cloud.plugins:core-maven-plugins:1.1.9
-com.netcracker.cloud.plugins:httproutes-generator-common:1.1.9
 com.netcracker.cloud.plugins:httproutes-generator-maven-plugin:1.1.9
-com.netcracker.cloud.plugins:httproutes-generator-spring-maven-plugin:1.1.9
