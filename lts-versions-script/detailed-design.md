@@ -29,13 +29,15 @@ The workflow lives in `.github/workflows/lts-versions-report.yml` at the reposit
 
 1. `collect_java()` for the Java Libs list file, then for the Java Services list file.
 2. `collect_go()` for the Go Libs list file, then for the Go Services list file.
-3. `write_java_export_files()` and `write_go_export_files()` for every group that returned data.
-4. `generate_html()` renders `report.html.j2` into the output path.
+3. `write_errors_file()` writes the recorded collection errors to `errors.txt` (see
+   [Collection errors](#collection-errors)).
+4. `write_java_export_files()` and `write_go_export_files()` for every group that returned data.
+5. `generate_html()` renders `report.html.j2` into the output path.
 
 Each `collect_*` call returns a dictionary (see [Data passed to the templates](#data-passed-to-the-templates)) or
 `None` when the group has no data. `main()` adds an `export_prefix` key to each non-empty result. When all four results
-are `None`, the script prints `ERROR: no data collected from any repository.` and exits with code 1 before writing any
-file.
+are `None`, the script prints `ERROR: no data collected from any repository.` and exits with code 1 before writing the
+export files and the page.
 
 Every git call except the clone in `_clone_repo()` goes through `git_text()` and `git_bytes()`, which run
 `git -C <repo> ...` with `check=True` and `capture_output=True`. A failing command raises
@@ -114,15 +116,17 @@ a number raises `ValueError`. For `main`, `collect_java_branch()` is called with
 ### Merging, ordering, and errors
 
 For each branch, `_collect_java_from_clones()` merges the per-repository results into one dictionary keyed by module
-name, so a later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all LTS branches
-and `main`, so a module row lists every artifact seen on any branch. The artifacts of each module are also kept per
-branch and for `main`, and only those get the module's version in that column and in that export file.
+name, so a later repository overwrites an earlier one with the same module name. Artifacts are accumulated across all
+LTS branches and `main`, so a module row lists every artifact seen on any branch. The artifacts of each module are also
+kept per branch and for `main`, and only those get the module's version in that column and in that export file.
 
-`subprocess.CalledProcessError` and `RuntimeError` from `collect_java_branch()` are caught and ignored, which leaves
-the cells of that repository and branch empty. Other exceptions are not caught: a version that `released_version()`
-cannot convert raises `ValueError` and stops the script.
+`_collect_java_branch_or_record()` calls `collect_java_branch()` and leaves the cells of that repository and branch
+empty in two cases. A missing branch raises `RuntimeError` in `get_ref()` and is not an error. A git failure raises
+`subprocess.CalledProcessError`, prints `WARNING: failed to read branch <branch> of <org>/<repo>`, and is recorded (see
+[Collection errors](#collection-errors)). Other exceptions are not caught: a version that `released_version()` cannot
+convert raises `ValueError` and stops the script.
 
-An empty list file prints `No repos found in Java repos file.` and returns `None`.
+An empty list file prints `No repos found in Java repos file.`, is recorded, and returns `None`.
 
 Modules are ordered by the position of a repository with the same name in the list file. Modules whose name matches no
 repository, such as the modules of a monorepo, come after them in the order they were first found. Artifacts within a
@@ -194,7 +198,32 @@ versions.
 
 A failed clone prints `WARNING: failed to clone <org>/<repo>: exit code <n>`, and any other exception while reading a
 clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An exception that escapes the worker prints
-`WARNING: unexpected error for <org>/<repo>: <error>`. In each case the repository is left out.
+`WARNING: unexpected error for <org>/<repo>: <error>`. In each case the repository is left out and the failure is
+recorded, as is a repository with no `go.mod` on any ref and an empty list file (see
+[Collection errors](#collection-errors)).
+
+`_find_go_modules()` lets a git failure through. `_collect_one_go_repo()` catches it for that ref, prints
+`WARNING: failed to read branch <branch> of <org>/<repo>`, records it, and goes on with the other refs. A repository
+whose refs failed to read is not also recorded as having no `go.mod`.
+
+## Collection errors
+
+`record_error()` appends one line to a module-level list for each problem that loses data. Each line comes from a
+fixed template that holds only the tab name, the repository, and the branch, so git output and the clone URL with the
+token never reach it:
+
+| Situation | Line |
+|-----------|------|
+| A repository cannot be cloned | `<tab>: <org>/<repo>: failed to clone the repository` |
+| git fails to read a branch of a repository | `<tab>: <org>/<repo>: failed to read branch <branch>` |
+| A Go repository cannot be read after cloning | `<tab>: <org>/<repo>: failed to read the repository` |
+| A Go repository has no `go.mod` on any ref | `<tab>: <org>/<repo>: no go.mod found` |
+| A list file has no repositories | `<tab>: no repositories in the config` |
+| No cloned Java repository of a list file has an `lts/*` branch | `<tab>: no lts/* branches found` |
+
+After collection, `main()` calls `write_errors_file()`. It writes the lines, sorted, to `errors.txt` in the directory of
+the output HTML file, one per line, or deletes a leftover `errors.txt` when there are none. `generate_html()` reads
+`errors.txt` and passes its lines to the template as `errors`.
 
 ## Data passed to the templates
 
@@ -237,15 +266,16 @@ last, ends with `\n`, and a list with no lines is an empty file.
 ## HTML rendering
 
 `generate_html()` loads the templates from the script directory with `trim_blocks` and `lstrip_blocks` and passes the
-four group dictionaries, any of which can be `None`, the generation time in UTC, and the `NOT_PUBLISHED` placeholder as
-`not_published`.
+four group dictionaries, any of which can be `None`, the generation time in UTC, the `NOT_PUBLISHED` placeholder as
+`not_published`, and the lines of `errors.txt` as `errors`.
 
 `report.html.j2` switches tabs with CSS only: one hidden radio input per tab and sibling selectors that show the
-matching pane. The first tab with data is checked. When only one group has data, the template renders its table without
-the tab bar. `java-table.html.j2` and `go-table.html.j2` render one row per artifact or module and merge the first cell
-of a module or repository with `rowspan`. `java-table.html.j2` shows the module version only for an artifact present
-in `branch_artifacts` or `main_artifacts` for that column, and `—` for the rest. `go-table.html.j2` renders a cell
-that holds `not_published` with the `unpub` class instead of the version badge.
+matching pane. The first tab with data is checked. When the page would have only one tab, the template renders its table
+without the tab bar. `java-table.html.j2` and `go-table.html.j2` render one row per artifact or module and merge the
+first cell of a module or repository with `rowspan`. `java-table.html.j2` shows the module version only for an artifact
+present in `branch_artifacts` or `main_artifacts` for that column, and `—` for the rest. `go-table.html.j2` renders a
+cell that holds `not_published` with the `unpub` class instead of the version badge. When `errors` is not empty,
+`report.html.j2` adds a last tab, `Errors`, that shows the lines as preformatted text.
 
 ## Automation
 

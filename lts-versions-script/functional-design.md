@@ -44,7 +44,7 @@ and Go repositories appear in the order of the list file.
 ## Report layout
 
 Each group with data gets a tab. A group that produced no data has no tab, and a report with a single tab shows no tab
-bar.
+bar. When data could not be collected, an Errors tab follows the others (see [Failures](#failures)).
 
 Every tab has the same columns:
 
@@ -149,15 +149,28 @@ Pass at least one list file. Each list file adds its tab.
 
 ## Failures
 
-| Situation | Message | Result |
-|-----------|---------|--------|
+When a repository, a branch, or a whole list file yields no data because of a problem, the report is published without
+that data, and the page gets an **Errors** tab. The tab shows the lines of `errors.txt`, which is published next to the
+page, one line per problem:
+
+```text
+Go Libs: Netcracker/qubership-core-lib-go: failed to clone the repository
+Java Libs: Netcracker/qubership-core-java-libs: failed to read branch lts/26.1
+```
+
+The script writes these lines from fixed templates, so no git output reaches the page. When nothing failed, there is
+neither an Errors tab nor an `errors.txt`.
+
+| Situation | Message in the workflow log | Result |
+|-----------|-----------------------------|--------|
 | No list file given | The usage line, then `lts-versions.py: error: specify at least one of --java-libs-repos, --java-services-repos, --go-libs-repos, --go-services-repos` | The script exits with code 2. |
 | `GH_TOKEN` not set | `WARNING: GH_TOKEN not set; repo cloning may fail` | The script continues. |
-| A repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab. |
-| A Go repository cannot be read after cloning | `WARNING: failed to collect data from Netcracker/<repository>: <error>` | The repository is left out of its tab. |
-| A Go repository has no `go.mod` on any `lts/*` branch or on the branch the `main` column reads | none | The repository is left out of its tab. |
-| A Java repository has no such branch, or git fails to read it | none | Its cells show `—`. |
+| A repository cannot be cloned | `WARNING: failed to clone Netcracker/<repository>: exit code <n>` | The repository is left out of its tab and listed on the Errors tab. |
+| A Go repository cannot be read after cloning | `WARNING: failed to collect data from Netcracker/<repository>: <error>` | The repository is left out of its tab and listed on the Errors tab. |
+| A Go repository has no `go.mod` on any `lts/*` branch or on the branch the `main` column reads | none | The repository is left out of its tab and listed on the Errors tab. |
+| A Java repository has no such branch | none | Its cells show `—`. |
+| git fails to read a branch of a repository | `WARNING: failed to read branch <branch> of Netcracker/<repository>` | Its cells show `—`, and the branch is listed on the Errors tab. |
 | A Java version whose last part is not a number, such as `1.0.Final-SNAPSHOT` on an LTS branch | A Python traceback ending in `ValueError` | The script stops and writes no report. |
-| A Java list file has no repositories | `No repos found in Java repos file.` | The tab is not shown. |
-| No Java repository of a list file has an `lts/*` branch | `No lts/* branches found in Java repos.` | The tab is not shown. |
-| No data collected for any tab | `ERROR: no data collected from any repository.` | The script exits with code 1 and writes no report. |
+| A list file has no repositories | `No repos found in Java repos file.` for a Java list file, none for a Go list file | The tab is not shown and the problem is listed on the Errors tab. |
+| No Java repository of a list file has an `lts/*` branch | `No lts/* branches found in Java repos.` | The tab is not shown and the problem is listed on the Errors tab. |
+| No data collected for any tab | `ERROR: no data collected from any repository.` | The script writes `errors.txt`, then exits with code 1 without writing the page or the export files. |

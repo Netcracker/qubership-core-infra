@@ -28,6 +28,14 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 
 NOT_PUBLISHED = 'not published yet'
 
+ERRORS_FILE = 'errors.txt'
+
+_errors = []
+
+
+def record_error(tab, message):
+    _errors.append(f'{tab}: {message}')
+
 
 # ── Git helpers ───────────────────────────────────────────────────────────────
 
@@ -215,7 +223,7 @@ def _collect_product(repo, ref, all_paths, raw_version):
     return {module_name: {'version': version, 'artifacts': artifacts}}
 
 
-def _clone_java_repos(org_repos, token, tmpdir):
+def _clone_java_repos(tab, org_repos, token, tmpdir):
     cloned = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         futures = {pool.submit(_clone_repo, r, token, tmpdir): r for r in org_repos}
@@ -225,26 +233,41 @@ def _clone_java_repos(org_repos, token, tmpdir):
                 cloned[org_repo] = fut.result()
             except subprocess.CalledProcessError as e:
                 print(f'  WARNING: failed to clone {org_repo}: exit code {e.returncode}', file=sys.stderr)
-    return [cloned[r] for r in org_repos if r in cloned]
+                record_error(tab, f'{org_repo}: failed to clone the repository')
+    return [(r, cloned[r]) for r in org_repos if r in cloned]
 
 
-def collect_java(repos_file, token):
+def collect_java(tab, repos_file, token):
     org_repos = read_repos_file(repos_file)
     if not org_repos:
         print('No repos found in Java repos file.', file=sys.stderr)
+        record_error(tab, 'no repositories in the config')
         return None
 
     print(f'Java: cloning {len(org_repos)} repositories...')
     with tempfile.TemporaryDirectory(prefix='java-repos-') as tmpdir:
-        repos = _clone_java_repos(org_repos, token, tmpdir)
-        return _collect_java_from_clones(org_repos, repos)
+        repos = _clone_java_repos(tab, org_repos, token, tmpdir)
+        return _collect_java_from_clones(tab, org_repos, repos)
 
 
-def _collect_java_from_clones(org_repos, repos):
-    all_branch_sets = [set(get_lts_branches(r)) for r in repos]
+def _collect_java_branch_or_record(tab, org_repo, repo, branch, raw_version=False):
+    try:
+        return collect_java_branch(repo, branch, raw_version=raw_version)
+    except RuntimeError:
+        return {}
+    except subprocess.CalledProcessError:
+        print(f'  WARNING: failed to read branch {branch} of {org_repo}', file=sys.stderr)
+        record_error(tab, f'{org_repo}: failed to read branch {branch}')
+        return {}
+
+
+def _collect_java_from_clones(tab, org_repos, repos):
+    all_branch_sets = [set(get_lts_branches(repo)) for _, repo in repos]
     branches = sorted(set().union(*all_branch_sets))
     if not branches:
         print('No lts/* branches found in Java repos.', file=sys.stderr)
+        if repos:
+            record_error(tab, 'no lts/* branches found')
         return None
     print(f'Java: collecting from branches: {", ".join(branches)}')
 
@@ -253,12 +276,8 @@ def _collect_java_from_clones(org_repos, repos):
     branch_artifacts = {}
     for branch in branches:
         branch_data = {}
-        for repo in repos:
-            try:
-                data = collect_java_branch(repo, branch)
-                branch_data.update(data)
-            except (subprocess.CalledProcessError, RuntimeError):
-                pass
+        for org_repo, repo in repos:
+            branch_data.update(_collect_java_branch_or_record(tab, org_repo, repo, branch))
         versions[branch] = {m: d['version'] for m, d in branch_data.items()}
         branch_artifacts[branch] = {m: d['artifacts'] for m, d in branch_data.items()}
         for module, d in branch_data.items():
@@ -266,11 +285,8 @@ def _collect_java_from_clones(org_repos, repos):
 
     print('Java: collecting SNAPSHOT versions from main...')
     main_data = {}
-    for repo in repos:
-        try:
-            main_data.update(collect_java_branch(repo, 'main', raw_version=True))
-        except (subprocess.CalledProcessError, RuntimeError):
-            pass
+    for org_repo, repo in repos:
+        main_data.update(_collect_java_branch_or_record(tab, org_repo, repo, 'main', raw_version=True))
     main_versions = {m: d['version'] for m, d in main_data.items()}
     main_artifacts = {m: d['artifacts'] for m, d in main_data.items()}
     for module, d in main_data.items():
@@ -294,10 +310,7 @@ def _find_go_modules(repo, ref):
     """
     if ref is None:
         return []
-    try:
-        all_paths = git_text(repo, 'ls-tree', '-r', '--name-only', ref).splitlines()
-    except subprocess.CalledProcessError:
-        return []
+    all_paths = git_text(repo, 'ls-tree', '-r', '--name-only', ref).splitlines()
     go_mods = sorted(
         [p for p in all_paths if p == 'go.mod' or p.endswith('/go.mod')],
         key=lambda p: p.count('/'),
@@ -305,10 +318,7 @@ def _find_go_modules(repo, ref):
     modules = []
     for go_mod_path in go_mods:
         subdir = go_mod_path[:-len('/go.mod')] if '/' in go_mod_path else ''
-        try:
-            content = git_text(repo, 'show', f'{ref}:{go_mod_path}')
-        except subprocess.CalledProcessError:
-            continue
+        content = git_text(repo, 'show', f'{ref}:{go_mod_path}')
         for line in content.splitlines():
             if line.startswith('module '):
                 mod_path = line.split(None, 1)[1].strip()
@@ -355,13 +365,14 @@ def _latest_semver_tag(repo, ref, subdir='', major=None):
     return None
 
 
-def _collect_one_go_repo(org_repo, token, tmpdir):
+def _collect_one_go_repo(tab, org_repo, token, tmpdir):
     """Return list of (module_path, branch_versions, main_version) for each module path declared by a go.mod on any LTS
     branch or on the main ref."""
     try:
         repo = _clone_repo(org_repo, token, tmpdir)
     except subprocess.CalledProcessError as e:
         print(f'  WARNING: failed to clone {org_repo}: exit code {e.returncode}', file=sys.stderr)
+        record_error(tab, f'{org_repo}: failed to clone the repository')
         return []
 
     try:
@@ -375,8 +386,17 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
             refs.append((None, main_ref))
 
         modules = {}
+        read_failed = False
         for branch, ref in refs:
-            for subdir, module_path in _find_go_modules(repo, ref):
+            try:
+                found = _find_go_modules(repo, ref)
+            except subprocess.CalledProcessError:
+                branch_name = branch or ref.removeprefix('origin/')
+                print(f'  WARNING: failed to read branch {branch_name} of {org_repo}', file=sys.stderr)
+                record_error(tab, f'{org_repo}: failed to read branch {branch_name}')
+                read_failed = True
+                continue
+            for subdir, module_path in found:
                 module = modules.setdefault(
                     module_path, {'subdir': subdir, 'branch_versions': {}, 'main_version': None})
                 major = _module_major(module_path)
@@ -390,6 +410,9 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
                 else:
                     module['branch_versions'][branch] = tag
 
+        if not modules and not read_failed:
+            record_error(tab, f'{org_repo}: no go.mod found')
+
         def order(item):
             module_path, module = item
             go_mod_path = f"{module['subdir']}/go.mod" if module['subdir'] else 'go.mod'
@@ -401,11 +424,15 @@ def _collect_one_go_repo(org_repo, token, tmpdir):
         ]
     except Exception as e:
         print(f'  WARNING: failed to collect data from {org_repo}: {e}', file=sys.stderr)
+        record_error(tab, f'{org_repo}: failed to read the repository')
         return []
 
 
-def collect_go(repos_file, token):
+def collect_go(tab, repos_file, token):
     org_repos = read_repos_file(repos_file)
+    if not org_repos:
+        record_error(tab, 'no repositories in the config')
+        return None
     print(f'Go: cloning {len(org_repos)} repositories...')
 
     # results: {repo_name: [(module_path, branch_versions, main_version), ...]}
@@ -413,7 +440,7 @@ def collect_go(repos_file, token):
     with tempfile.TemporaryDirectory(prefix='go-repos-') as tmpdir:
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             futures = {
-                pool.submit(_collect_one_go_repo, r, token, tmpdir): r
+                pool.submit(_collect_one_go_repo, tab, r, token, tmpdir): r
                 for r in org_repos
             }
             for fut in concurrent.futures.as_completed(futures):
@@ -422,6 +449,7 @@ def collect_go(repos_file, token):
                     entries = fut.result()
                 except Exception as e:
                     print(f'  WARNING: unexpected error for {org_repo}: {e}', file=sys.stderr)
+                    record_error(tab, f'{org_repo}: failed to read the repository')
                     entries = []
                 if entries:
                     repo_name = org_repo.split('/')[-1]
@@ -510,13 +538,24 @@ def write_go_export_files(go_data, output_dir, prefix):
 
 # ── HTML ─────────────────────────────────────────────────────────────────────
 
+def write_errors_file(output_dir):
+    errors_path = output_dir / ERRORS_FILE
+    if _errors:
+        errors_path.write_text(''.join(f'{line}\n' for line in sorted(_errors)), encoding='utf-8')
+    else:
+        errors_path.unlink(missing_ok=True)
+
+
 def generate_html(java_libs_data, java_services_data, go_libs_data, go_services_data, output_path):
     env = Environment(
         loader=FileSystemLoader(_SCRIPT_DIR),
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    errors_path = output_path.parent / ERRORS_FILE
+    errors = errors_path.read_text(encoding='utf-8').splitlines() if errors_path.exists() else []
     html = env.get_template('report.html.j2').render(
+        errors=errors,
         ts=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
         java_libs=java_libs_data,
         java_services=java_services_data,
@@ -555,23 +594,25 @@ def main():
 
     java_libs_data = java_services_data = None
     if args.java_libs_repos:
-        java_libs_data = collect_java(args.java_libs_repos, token)
+        java_libs_data = collect_java('Java Libs', args.java_libs_repos, token)
         if java_libs_data:
             java_libs_data['export_prefix'] = 'java_libs_'
     if args.java_services_repos:
-        java_services_data = collect_java(args.java_services_repos, token)
+        java_services_data = collect_java('Java Services', args.java_services_repos, token)
         if java_services_data:
             java_services_data['export_prefix'] = 'java_services_'
 
     go_libs_data = go_services_data = None
     if args.go_libs_repos:
-        go_libs_data = collect_go(args.go_libs_repos, token)
+        go_libs_data = collect_go('Go Libs', args.go_libs_repos, token)
         if go_libs_data:
             go_libs_data['export_prefix'] = 'go_libs_'
     if args.go_services_repos:
-        go_services_data = collect_go(args.go_services_repos, token)
+        go_services_data = collect_go('Go Services', args.go_services_repos, token)
         if go_services_data:
             go_services_data['export_prefix'] = 'go_services_'
+
+    write_errors_file(output.parent)
 
     if not any([java_libs_data, java_services_data, go_libs_data, go_services_data]):
         print('ERROR: no data collected from any repository.', file=sys.stderr)
