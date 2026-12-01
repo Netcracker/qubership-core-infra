@@ -99,8 +99,7 @@ The layout is decided for each branch separately: `is_monorepo()` reads these `p
 A version counts only when it contains `-SNAPSHOT`. A module without a version, or with a version without `-SNAPSHOT`,
 is recorded as an error, and its cell stays empty. For an `lts/*` branch, `released_version()` drops `-SNAPSHOT` and
 decreases the last part of the version by one: `25.3.4-SNAPSHOT` → `25.3.3`. The last part is parsed with `int()`, so
-`X.Y.0-SNAPSHOT` gives `X.Y.-1`, and a non-numeric part, as in `1.0.Final-SNAPSHOT`, raises `ValueError`. For `main`,
-the version is taken as it stands.
+`X.Y.0-SNAPSHOT` gives `X.Y.-1`. For `main`, the version is taken as it stands.
 
 ### Merging results and errors
 
@@ -115,8 +114,7 @@ file.
 `_collect_java_branch_or_record()` prints and records each problem (see [Collection errors](#collection-errors)). A
 missing branch (`RuntimeError` from `get_ref()`) is not an error: the cells stay empty and nothing is recorded. A git
 failure (`CalledProcessError`) is recorded as `failed to read branch`, and the cells stay empty too. Other exceptions
-stop the script, for example `ValueError` from `released_version()`. An empty config prints
-`No repos found in Java repos file.`, and the tab is not built.
+stop the script. An empty config prints `No repos found in Java repos file.`, and the tab is not built.
 
 Before collecting, `_readable_java_repos()` reads the `lts/*` branches of every clone. A repository whose `git branch`
 fails is recorded as `failed to read the repository` and left out.
@@ -168,9 +166,6 @@ and returns the first match:
 When a module with a `/vN` suffix has no matching tag, its version on that branch is `NOT_PUBLISHED`
 (`not published yet`). A module without the suffix has no version in that case. A path without `/vN` accepts tags of
 any major version, because Go services release `v2.*` tags on paths without a suffix.
-
-With the default git settings, `version:refname` sorts a pre-release above its release: `v1.2.0-rc1` above `v1.2.0`.
-Such a tag can therefore be selected.
 
 ### Merging results and errors
 

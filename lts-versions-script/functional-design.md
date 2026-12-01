@@ -121,8 +121,7 @@ The same lines are published as `errors.txt` in the directory of the page. When 
 nor a file.
 
 When the script fails, the workflow fails too, and the page is not updated: it keeps the output of the last successful
-run. This happens when no data could be collected for any tab, or when the script cannot parse a Java version on an LTS
-branch, such as `1.0.Final-SNAPSHOT`.
+run. This happens, for example, when no data could be collected for any tab.
 
 ## Running locally
 
