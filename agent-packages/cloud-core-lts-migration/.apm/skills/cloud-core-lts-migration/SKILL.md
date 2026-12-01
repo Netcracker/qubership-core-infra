@@ -38,7 +38,7 @@ the libraries show versions that may belong to no release.
   appears earlier, while the release is in development. When the target release has no lists, tell the user so and
   offer to migrate to the versions from the `main` lists instead, as a preview of that release. Go on only if the user
   agrees. The `main` lists hold only the release after the newest one with lists; a later release has nothing to
-  offer.
+  offer. The release notes of an unreleased release may still be incomplete, so say so in the report.
 - **A new Go major version can be listed as `not published yet`.** The list then has no row for the old path either.
   Keep the old module at its version from the newest list that still has the old path, and report that its migration
   waits for the tag.
