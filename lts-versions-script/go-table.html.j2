@@ -21,14 +21,18 @@
         <td class="art">{{ mod_path }}</td>
         {% for branch in go.branches %}
         {% set ver = go.versions.get(branch, {}).get(mod_path) %}
-        {% if ver %}
+        {% if ver == not_published %}
+        <td class="unpub">{{ ver }}</td>
+        {% elif ver %}
         <td class="ver"><span>{{ ver }}</span></td>
         {% else %}
         <td class="miss">—</td>
         {% endif %}
         {% endfor %}
         {% set snap = go.main_versions.get(mod_path) %}
-        {% if snap %}
+        {% if snap == not_published %}
+        <td class="unpub">{{ snap }}</td>
+        {% elif snap %}
         <td class="ver snap"><span>{{ snap }}</span></td>
         {% else %}
         <td class="miss">—</td>
