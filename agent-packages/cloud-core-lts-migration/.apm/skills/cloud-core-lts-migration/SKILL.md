@@ -44,7 +44,7 @@ the libraries show versions that may belong to no release.
 - **A Go major version is part of the module path.** Match the service's modules to the list by the path without the
   `/vN` suffix.
 - **Cloud Core BOMs are on the Java lists too.** A service that imports one bumps the BOM version, not each library.
-- **A Java version on an LTS list is computed, not checked.** The report derives it from the `-SNAPSHOT` version in the
+- **A Java version on an LTS list is computed, not checked.** It is derived from the `-SNAPSHOT` version in the
   branch `pom.xml`. If it fails to resolve, report that; do not pick another version.
 - **A module missing from the target list may be missing data.** Check `errors.txt` before you treat the module as
   removed.
