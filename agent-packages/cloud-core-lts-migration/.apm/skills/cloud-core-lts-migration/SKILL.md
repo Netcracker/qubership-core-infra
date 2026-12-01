@@ -43,7 +43,10 @@ the libraries show versions that may belong to no release.
   breaking changes has no folder.
 - **A Go major version is part of the module path.** Match the service's modules to the list by the path without the
   `/vN` suffix.
-- **Cloud Core BOMs are on the Java lists too.** A service that imports one bumps the BOM version, not each library.
+- **Cloud Core BOMs are on the Java lists too.** Bump the BOM for the libraries whose versions it manages. Explicit
+  library versions and local `dependencyManagement` overrides can keep a library on the old LTS after the BOM bump.
+  Update those overrides to the target list or remove redundant ones so the BOM manages them. Verify the resolved
+  Cloud Core versions against the target list.
 - **A Java version on an LTS list is computed, not checked.** It is derived from the `-SNAPSHOT` version in the
   branch `pom.xml`. If it fails to resolve, report that; do not pick another version.
 - **A module missing from the target list may be missing data.** Check `errors.txt` before you treat the module as
@@ -58,7 +61,13 @@ Read every release note in the range and apply each one that concerns the servic
 service uses, or the service itself. A note can ask for changes outside the code, such as in the Helm chart, even when
 the bump alone builds.
 
-For every other case (a new module path, an artifact that is gone, a build that breaks after the bump), find the
-release note that covers it and follow it. If no release note covers it, report the case and leave it as it is.
+Use the applicable release notes and framework upgrade guides for changes beyond version bumps. Without a guide,
+you may still make mechanical changes whose mapping is unambiguous from the target lists and the service code,
+such as updating Go `/vN` imports when the package layout and APIs stay the same. If a change requires assumptions
+about undocumented behavior or an unknown replacement for a removed artifact, report it as unresolved and leave that
+part unchanged. Build and run the relevant tests after the changes.
 
-Finish with a short report: what you bumped, what you migrated and by which release note, and what is left for the user.
+Finish with a short report: what you bumped, what you migrated and the source or evidence for each change, what you
+verified, and what is left for the user. List dependencies kept above the target LTS with their current and target
+versions and whether their compatibility was verified. Report the migration as partial while unresolved cases or
+unverified deviations from the target LTS remain.
