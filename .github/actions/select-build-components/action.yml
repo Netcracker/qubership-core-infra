@@ -1,0 +1,82 @@
+name: Select build components
+description: Select Docker components from a build config in the checked-out workspace.
+inputs:
+  config-path:
+    description: Workspace-relative path to the JSON build config.
+    required: true
+  mode:
+    description: Select all components or use a push, pull-request, or working-tree diff.
+    default: all
+  base-ref:
+    description: Before SHA for pushes, base ref for PRs or working-tree builds.
+  head-ref:
+    description: Head Git ref. Defaults to HEAD for pushes or the second merge parent for PRs.
+  default-base-ref:
+    description: Git ref to compare against on first pushes or by default in working-tree mode.
+    default: origin/main
+outputs:
+  components:
+    description: JSON array of selected build components.
+    value: ${{ steps.select.outputs.components }}
+  platforms:
+    description: Docker build platforms from the config.
+    value: ${{ steps.select.outputs.platforms }}
+runs:
+  using: composite
+  steps:
+    - id: select
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        CONFIG_PATH: ${{ inputs.config-path }}
+        MODE: ${{ inputs.mode }}
+        BASE_REF: ${{ inputs.base-ref }}
+        HEAD_REF: ${{ inputs.head-ref }}
+        DEFAULT_BASE_REF: ${{ inputs.default-base-ref }}
+      run: |
+        set -euo pipefail
+        if [[ "$MODE" == 'all' ]]; then
+          components=$(jq -c '.components' "$CONFIG_PATH")
+        else
+          changed_files=$(mktemp)
+          trap 'rm -f "$changed_files"' EXIT
+          case "$MODE" in
+            push)
+              head_ref=${HEAD_REF:-HEAD}
+              base=${BASE_REF:?A push requires a before SHA.}
+              if [[ "$base" =~ ^0+$ ]]; then
+                # A new branch has no previous tip. Compare its changes to the default branch.
+                base=$(git merge-base "$DEFAULT_BASE_REF" "$head_ref") || {
+                  [[ $? == 1 ]] || exit 1
+                  base=$(git hash-object -w -t tree --stdin </dev/null)
+                }
+              elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+                # A force push can leave the previous tip outside the fetched history.
+                git fetch --no-tags -- origin "$base"
+              fi
+              git diff --no-renames --name-only -z "$base" "$head_ref" --
+              ;;
+            pull-request)
+              git diff --no-renames --name-only -z "${BASE_REF:-HEAD^1}...${HEAD_REF:-HEAD^2}" --
+              ;;
+            working-tree)
+              base_ref=${BASE_REF:-$DEFAULT_BASE_REF}
+              if ! base=$(git merge-base "$base_ref" HEAD); then
+                echo "Cannot find a merge base with $base_ref. Fetch it or specify another base-ref." >&2
+                exit 1
+              fi
+              git diff --no-renames --name-only -z "$base" HEAD --
+              git diff --cached --no-renames --name-only -z HEAD --
+              git diff --no-renames --name-only -z --
+              git ls-files --others --exclude-standard -z
+              ;;
+            *)
+              echo "Unknown component selection mode: $MODE" >&2
+              exit 1
+              ;;
+          esac | jq -Rs 'split("\u0000") | map(select(length > 0)) | unique' > "$changed_files"
+          components=$(bash "$ACTION_PATH/matrix.sh" "$CONFIG_PATH" "$changed_files")
+        fi
+        echo "Components to build: $(jq -r 'map(.name) | join(", ") | if . == "" then "none" else . end' <<< "$components")"
+        echo "components=$components" >> "$GITHUB_OUTPUT"
+        echo "platforms=$(jq -r '.platforms' "$CONFIG_PATH")" >> "$GITHUB_OUTPUT"

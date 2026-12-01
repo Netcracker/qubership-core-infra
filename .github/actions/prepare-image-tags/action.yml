@@ -1,0 +1,52 @@
+name: Prepare image tags
+description: Format a primary tag and optional extra tags for Docker Buildx.
+inputs:
+  image:
+    description: Full image name without a tag, including the registry if needed.
+    required: true
+  tag:
+    description: Primary tag or short PR ref (for example, 42/merge).
+    required: true
+  tag-format:
+    description: Use ref for regular tags, branch for lowercase branch tags, or pull-request for a pr-<number> tag.
+    default: ref
+  replace-symbol:
+    description: Replacement for slashes in regular tags.
+    default: '_'
+  extra-tags:
+    description: Comma-separated list of additional tags.
+outputs:
+  primary-tag:
+    description: JSON-encoded primary tag without the image name.
+    value: ${{ steps.tags.outputs.primary-tag }}
+  tags:
+    description: JSON-encoded CSV list of fully qualified tags for Buildx.
+    value: ${{ steps.tags.outputs.tags }}
+runs:
+  using: composite
+  steps:
+    - id: tags
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        TAG: ${{ inputs.tag }}
+        TAG_FORMAT: ${{ inputs.tag-format }}
+        REPLACE_SYMBOL: ${{ inputs.replace-symbol }}
+        EXTRA_TAGS: ${{ inputs.extra-tags }}
+      run: |
+        set -euo pipefail
+        image=$(tr '[:upper:]' '[:lower:]' <<< "$IMAGE")
+        if [[ "$TAG_FORMAT" == 'pull-request' ]]; then
+          primary_tag="pr-${TAG%%/*}"
+        else
+          primary_tag=${TAG//\//"$REPLACE_SYMBOL"}
+          if [[ "$TAG_FORMAT" == 'branch' ]]; then
+            primary_tag=$(tr '[:upper:]' '[:lower:]' <<< "$primary_tag")
+          fi
+        fi
+
+        jq -nr --arg primary "$primary_tag" --arg extra "$EXTRA_TAGS" --arg image "$image" '
+          "primary-tag=\($primary | tojson)",
+          "tags=\([$primary, ($extra | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0))]
+            | unique | map($image + ":" + .) | @csv | tojson)"
+        ' >> "$GITHUB_OUTPUT"

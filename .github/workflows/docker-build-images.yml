@@ -1,0 +1,118 @@
+name: Reusable Docker Build
+on:
+  workflow_call:
+    inputs:
+      config-path:
+        description: Workspace-relative path to the component build config
+        type: string
+        required: true
+      publish_docker:
+        description: Publish manual builds to GHCR
+        type: boolean
+        default: false
+      dry-run:
+        description: Build without publishing on manual runs
+        type: boolean
+        default: false
+      tags:
+        description: Extra tags (comma separated)
+        type: string
+        default: ""
+      replace-symbol:
+        description: Symbol to replace '/' in tags
+        type: string
+        default: "_"
+
+permissions:
+  contents: read
+
+env:
+  DEV_PUSH: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+  PUBLISH: ${{ github.event_name == 'release' || (!startsWith(github.ref, 'refs/heads/dependabot') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_docker && !inputs.dry-run))) }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      components: ${{ steps.matrix.outputs.components || '[]' }}
+      platforms: ${{ steps.matrix.outputs.platforms }}
+    steps:
+      - name: Checkout
+        if: github.event_name != 'push' || github.event.deleted != true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ (github.event_name == 'pull_request' || env.DEV_PUSH == 'true') && '0' || '1' }}
+          persist-credentials: ${{ env.DEV_PUSH == 'true' && env.ACT != 'true' }}
+      - name: Select components to build
+        if: github.event_name != 'push' || github.event.deleted != true
+        id: matrix
+        uses: Netcracker/qubership-core-infra/.github/actions/select-build-components@docker-build-workflow
+        with:
+          config-path: ${{ inputs.config-path }}
+          mode: ${{ env.ACT == 'true' && 'working-tree' || github.event_name == 'pull_request' && 'pull-request' || env.DEV_PUSH == 'true' && 'push' || 'all' }}
+          base-ref: ${{ env.ACT == 'true' && (env.ACT_BASE_REF || 'origin/main') || (env.DEV_PUSH == 'true' && github.event.before) || github.event.pull_request.base.sha }}
+          head-ref: ${{ github.event.pull_request.head.sha }}
+          default-base-ref: refs/remotes/origin/${{ github.event.repository.default_branch || 'main' }}
+
+  multiplatform_build:
+    needs: prepare
+    if: needs.prepare.outputs.components != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.prepare.outputs.components) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up QEMU
+        if: ${{ env.ACT != 'true' }}
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        if: ${{ env.ACT != 'true' && env.PUBLISH == 'true' }}
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare image tags
+        id: image
+        uses: Netcracker/qubership-core-infra/.github/actions/prepare-image-tags@docker-build-workflow
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/${{ matrix.component.name }}
+          tag: ${{ env.ACT == 'true' && 'local' || github.event.release.tag_name || github.ref_name }}
+          tag-format: ${{ env.ACT == 'true' && 'ref' || github.event_name == 'pull_request' && 'pull-request' || env.DEV_PUSH == 'true' && 'branch' || 'ref' }}
+          replace-symbol: ${{ inputs.replace-symbol || '_' }}
+          extra-tags: ${{ env.ACT != 'true' && inputs.tags || '' }}
+      - name: Get package IDs for delete
+        id: get-ids-for-delete
+        uses: Netcracker/get-package-ids@84bc8eb8bed50218be76e671b3a24c35a1300979 # v0.0.1
+        with:
+          component-name: ${{ matrix.component.name }}
+          component-tag: ${{ fromJSON(steps.image.outputs.primary-tag) }}
+          access-token: ${{ secrets.GITHUB_TOKEN }}
+        if: ${{ env.ACT != 'true' && env.PUBLISH == 'true' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch') }}
+      - name: Build image
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        with:
+          no-cache: ${{ env.ACT == 'true' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
+          context: ${{ matrix.component.context }}
+          file: ${{ matrix.component.file }}
+          platforms: ${{ env.ACT == 'true' && 'linux/amd64' || needs.prepare.outputs.platforms }}
+          push: ${{ env.ACT != 'true' && env.PUBLISH == 'true' }}
+          load: ${{ env.ACT == 'true' }}
+          tags: ${{ fromJSON(steps.image.outputs.tags) }}
+          provenance: false
+      - uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5
+        with:
+          package-name: ${{ matrix.component.name }}
+          package-type: "container"
+          package-version-ids: ${{ steps.get-ids-for-delete.outputs.ids-for-delete }}
+        if: ${{ env.ACT != 'true' && env.PUBLISH == 'true' && steps.get-ids-for-delete.outputs.ids-for-delete != '' }}
