@@ -160,18 +160,45 @@ def is_monorepo(repo, ref, all_paths):
 def collect_java_branch(repo, branch, raw_version=False):
     ref = get_ref(repo, branch)
     all_paths = git_text(repo, 'ls-tree', '-r', '--name-only', ref).splitlines()
+    problems = []
     if is_monorepo(repo, ref, all_paths):
-        return _collect_monorepo(repo, ref, all_paths, raw_version)
+        data = _collect_monorepo(repo, ref, all_paths, raw_version, problems)
     else:
-        return _collect_product(repo, ref, all_paths, raw_version)
+        data = _collect_product(repo, ref, all_paths, raw_version, problems)
+    return data, problems
 
 
-def _collect_monorepo(repo, ref, all_paths, raw_version):
+def _read_artifact(member_name, content, problems):
+    artifact_id = extract_field(content, 'artifactId')
+    if not artifact_id:
+        problems.append(f'{member_name}: no artifactId in pom.xml')
+        return None
+    group_id = extract_field(content, 'groupId', parent_fallback=True)
+    if not group_id:
+        problems.append(f'{member_name}: no groupId in pom.xml')
+        return artifact_id
+    return f'{group_id}:{artifact_id}'
+
+
+def _module_version(module, root_version, root_pom_reported, raw_version, problems):
+    if not root_version:
+        if not root_pom_reported:
+            problems.append(f'module {module}: no version found')
+        return None
+    if '-SNAPSHOT' not in root_version:
+        problems.append(f'module {module}: version {root_version} is not a -SNAPSHOT version')
+        return None
+    return root_version if raw_version else released_version(root_version)
+
+
+def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
     pom_paths = [p for p in all_paths if p.endswith('pom.xml') and '/' in p]
     if not pom_paths:
         return {}
     archive = git_bytes(repo, 'archive', ref, *pom_paths)
     data = {}
+    root_versions = {}
+    reported_roots = set()
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
             f = tar.extractfile(member)
@@ -180,30 +207,31 @@ def _collect_monorepo(repo, ref, all_paths, raw_version):
             content = f.read().decode('utf-8', errors='replace')
             parts   = member.name.split('/')
             module  = parts[0]
-            is_root = len(parts) == 2
-            artifact_id = extract_field(content, 'artifactId')
-            group_id    = extract_field(content, 'groupId', parent_fallback=True)
-            if not artifact_id:
+            artifact = _read_artifact(member.name, content, problems)
+            if artifact is None:
+                if len(parts) == 2:
+                    reported_roots.add(module)
                 continue
-            artifact = f'{group_id}:{artifact_id}' if group_id else artifact_id
             if module not in data:
                 data[module] = {'version': None, 'artifacts': set()}
             data[module]['artifacts'].add(artifact)
-            if is_root:
-                version = extract_field(content, 'version')
-                if version and '-SNAPSHOT' in version:
-                    data[module]['version'] = version if raw_version else released_version(version)
+            if len(parts) == 2:
+                root_versions[module] = extract_field(content, 'version')
+    for module, d in data.items():
+        d['version'] = _module_version(module, root_versions.get(module), module in reported_roots,
+                                       raw_version, problems)
     return data
 
 
-def _collect_product(repo, ref, all_paths, raw_version):
+def _collect_product(repo, ref, all_paths, raw_version, problems):
     pom_paths = [p for p in all_paths if p == 'pom.xml' or
                  (p.endswith('pom.xml') and p.count('/') == 1)]
     if not pom_paths:
         return {}
     archive = git_bytes(repo, 'archive', ref, *pom_paths)
     module_name = Path(repo).name
-    version = None
+    root_version = None
+    root_pom_reported = False
     artifacts = set()
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
@@ -211,15 +239,14 @@ def _collect_product(repo, ref, all_paths, raw_version):
             if f is None:
                 continue
             content = f.read().decode('utf-8', errors='replace')
-            artifact_id = extract_field(content, 'artifactId')
-            group_id    = extract_field(content, 'groupId', parent_fallback=True)
-            if not artifact_id:
+            artifact = _read_artifact(member.name, content, problems)
+            if artifact is None:
+                root_pom_reported = root_pom_reported or member.name == 'pom.xml'
                 continue
-            artifacts.add(f'{group_id}:{artifact_id}' if group_id else artifact_id)
+            artifacts.add(artifact)
             if member.name == 'pom.xml':
-                ver = extract_field(content, 'version')
-                if ver and '-SNAPSHOT' in ver:
-                    version = ver if raw_version else released_version(ver)
+                root_version = extract_field(content, 'version')
+    version = _module_version(module_name, root_version, root_pom_reported, raw_version, problems)
     return {module_name: {'version': version, 'artifacts': artifacts}}
 
 
@@ -252,17 +279,34 @@ def collect_java(tab, repos_file, token):
 
 def _collect_java_branch_or_record(tab, org_repo, repo, branch, raw_version=False):
     try:
-        return collect_java_branch(repo, branch, raw_version=raw_version)
+        data, problems = collect_java_branch(repo, branch, raw_version=raw_version)
     except RuntimeError:
         return {}
     except subprocess.CalledProcessError:
         print(f'  WARNING: failed to read branch {branch} of {org_repo}', file=sys.stderr)
         record_error(tab, f'{org_repo}: failed to read branch {branch}')
         return {}
+    for problem in problems:
+        print(f'  WARNING: {org_repo}: branch {branch}: {problem}', file=sys.stderr)
+        record_error(tab, f'{org_repo}: branch {branch}: {problem}')
+    return data
+
+
+def _readable_java_repos(tab, repos):
+    readable = []
+    for org_repo, repo in repos:
+        try:
+            readable.append((org_repo, repo, get_lts_branches(repo)))
+        except subprocess.CalledProcessError:
+            print(f'  WARNING: failed to read {org_repo}', file=sys.stderr)
+            record_error(tab, f'{org_repo}: failed to read the repository')
+    return readable
 
 
 def _collect_java_from_clones(tab, org_repos, repos):
-    all_branch_sets = [set(get_lts_branches(repo)) for _, repo in repos]
+    readable = _readable_java_repos(tab, repos)
+    repos = [(org_repo, repo) for org_repo, repo, _ in readable]
+    all_branch_sets = [set(lts_branches) for _, _, lts_branches in readable]
     branches = sorted(set().union(*all_branch_sets))
     if not branches:
         print('No lts/* branches found in Java repos.', file=sys.stderr)
@@ -342,13 +386,7 @@ def _latest_semver_tag(repo, ref, subdir='', major=None):
     strips the prefix and returns 'vX.Y.Z'. When major is set, only tags
     'v<major>.Y.Z' match.
     """
-    if not ref_exists(repo, ref):
-        return None
-    try:
-        tags = git_text(repo, 'tag', '--merged', ref,
-                        '--sort=-version:refname').splitlines()
-    except subprocess.CalledProcessError:
-        return None
+    tags = git_text(repo, 'tag', '--merged', ref, '--sort=-version:refname').splitlines()
     for tag in tags:
         tag = tag.strip()
         if subdir:
@@ -389,18 +427,21 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
         read_failed = False
         for branch, ref in refs:
             try:
-                found = _find_go_modules(repo, ref)
+                found = [
+                    (subdir, module_path, _latest_semver_tag(repo, ref, subdir=subdir,
+                                                             major=_module_major(module_path)))
+                    for subdir, module_path in _find_go_modules(repo, ref)
+                ]
             except subprocess.CalledProcessError:
                 branch_name = branch or ref.removeprefix('origin/')
                 print(f'  WARNING: failed to read branch {branch_name} of {org_repo}', file=sys.stderr)
                 record_error(tab, f'{org_repo}: failed to read branch {branch_name}')
                 read_failed = True
                 continue
-            for subdir, module_path in found:
+            for subdir, module_path, tag in found:
                 module = modules.setdefault(
                     module_path, {'subdir': subdir, 'branch_versions': {}, 'main_version': None})
                 major = _module_major(module_path)
-                tag = _latest_semver_tag(repo, ref, subdir=subdir, major=major)
                 if not tag:
                     if major is None:
                         continue

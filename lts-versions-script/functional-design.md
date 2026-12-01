@@ -149,17 +149,17 @@ Pass at least one list file. Each list file adds its tab.
 
 ## Failures
 
-When a repository, a branch, or a whole list file yields no data because of a problem, the report is published without
-that data, and the page gets an **Errors** tab. The tab shows the lines of `errors.txt`, which is published next to the
-page, one line per problem:
+When a problem loses data (a repository, a branch, a whole list file, a module version, or a single `pom.xml`), the
+report is published without that data, and the page gets an **Errors** tab. The tab shows the lines of `errors.txt`,
+which is published next to the page, one line per problem:
 
 ```text
 Go Libs: Netcracker/qubership-core-lib-go: failed to clone the repository
 Java Libs: Netcracker/qubership-core-java-libs: failed to read branch lts/26.1
 ```
 
-The script writes these lines from fixed templates, so no git output reaches the page. When nothing failed, there is
-neither an Errors tab nor an `errors.txt`.
+The script writes these lines from fixed templates, so no git error message reaches the page. When nothing failed, there
+is neither an Errors tab nor an `errors.txt`.
 
 | Situation | Message in the workflow log | Result |
 |-----------|-----------------------------|--------|
@@ -170,6 +170,9 @@ neither an Errors tab nor an `errors.txt`.
 | A Go repository has no `go.mod` on any `lts/*` branch or on the branch the `main` column reads | none | The repository is left out of its tab and listed on the Errors tab. |
 | A Java repository has no such branch | none | Its cells show `—`. |
 | git fails to read a branch of a repository | `WARNING: failed to read branch <branch> of Netcracker/<repository>` | Its cells show `—`, and the branch is listed on the Errors tab. |
+| A Java module has no version, or its version has no `-SNAPSHOT`, such as `3.0.2` on an LTS branch | `WARNING: Netcracker/<repository>: branch <branch>: module <module>: ...` | Its cell on that branch shows `—`, and the module is listed on the Errors tab. |
+| A Java `pom.xml` has no `artifactId` or no `groupId` | `WARNING: Netcracker/<repository>: branch <branch>: <path>: no artifactId in pom.xml` (or `no groupId`) | Without `artifactId` the artifact is left out; without `groupId` it is listed as its `artifactId` alone. The file is listed on the Errors tab. |
+| git fails to list the branches of a Java repository | `WARNING: failed to read Netcracker/<repository>` | The repository is left out of its tab and listed on the Errors tab. |
 | A Java version whose last part is not a number, such as `1.0.Final-SNAPSHOT` on an LTS branch | A Python traceback ending in `ValueError` | The script stops and writes no report. |
 | A list file has no repositories | `No repos found in Java repos file.` for a Java list file, none for a Go list file | The tab is not shown and the problem is listed on the Errors tab. |
 | No Java repository of a list file has an `lts/*` branch | `No lts/* branches found in Java repos.` | The tab is not shown and the problem is listed on the Errors tab. |

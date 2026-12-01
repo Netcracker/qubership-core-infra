@@ -62,9 +62,9 @@ git archive <ref> <pom paths>        # one tar stream with the selected pom.xml 
 
 ### Branch discovery and ref resolution
 
-`get_lts_branches()` runs `git branch -a --list '*lts/*'`, strips the `remotes/origin/` prefix, and keeps the names
-that start with `lts/`. The Java columns are the sorted union of these names across all repositories of the list file,
-so a branch appears even if no repository yields a version on it. When the union is empty,
+`get_lts_branches()` runs `git branch -a --list '*lts/*'`, strips the `remotes/origin/` prefix, and keeps the names that
+start with `lts/`. The Java columns are the sorted union of these names across the readable repositories of the list
+file, so a branch appears even if no repository yields a version on it. When the union is empty,
 `_collect_java_from_clones()` prints `No lts/* branches found in Java repos.` and returns `None`.
 
 `get_ref()` resolves a branch by trying `origin/<branch>` and then `<branch>` with `git rev-parse`, and raises
@@ -93,6 +93,7 @@ implements three rules:
   `<parent>` is used.
 
 A `pom.xml` without an `artifactId` is skipped. An artifact without a `groupId` is listed as its `artifactId` alone.
+`_read_artifact()` reports both cases as problems of the branch (see [Collection errors](#collection-errors)).
 
 ### Monorepo collection
 
@@ -107,7 +108,8 @@ is the name of the clone directory. The version comes from the root `pom.xml`, a
 
 ### Version computation
 
-A version counts only when it contains `-SNAPSHOT`; otherwise the module has no version on that branch. For an LTS
+A version counts only when it contains `-SNAPSHOT`; otherwise the module has no version on that branch, and
+`_module_version()` reports a missing version or a version without `-SNAPSHOT` as a problem of the branch. For an LTS
 branch, `released_version()` removes the `-SNAPSHOT` suffix, converts the part after the last dot with `int()`, and
 decrements it: `X.Y.N-SNAPSHOT` becomes `X.Y.(N-1)`. With `N` equal to 0 the result is `X.Y.-1`, and a part that is not
 a number raises `ValueError`. For `main`, `collect_java_branch()` is called with `raw_version=True` and keeps the
@@ -120,11 +122,15 @@ name, so a later repository overwrites an earlier one with the same module name.
 LTS branches and `main`, so a module row lists every artifact seen on any branch. The artifacts of each module are also
 kept per branch and for `main`, and only those get the module's version in that column and in that export file.
 
-`_collect_java_branch_or_record()` calls `collect_java_branch()` and leaves the cells of that repository and branch
-empty in two cases. A missing branch raises `RuntimeError` in `get_ref()` and is not an error. A git failure raises
-`subprocess.CalledProcessError`, prints `WARNING: failed to read branch <branch> of <org>/<repo>`, and is recorded (see
-[Collection errors](#collection-errors)). Other exceptions are not caught: a version that `released_version()` cannot
-convert raises `ValueError` and stops the script.
+`collect_java_branch()` returns the modules of the branch and the list of problems found while reading them.
+`_collect_java_branch_or_record()` prints and records each problem (see [Collection errors](#collection-errors)). It
+leaves the cells of that repository and branch empty in two cases. A missing branch raises `RuntimeError` in
+`get_ref()` and is not an error. A git failure raises `subprocess.CalledProcessError`, prints
+`WARNING: failed to read branch <branch> of <org>/<repo>`, and is recorded. Other exceptions are not caught: a version
+that `released_version()` cannot convert raises `ValueError` and stops the script.
+
+Before collecting, `_readable_java_repos()` lists the `lts/*` branches of every clone. A repository whose
+`git branch` fails prints `WARNING: failed to read <org>/<repo>`, is recorded, and is left out.
 
 An empty list file prints `No repos found in Java repos file.`, is recorded, and returns `None`.
 
@@ -170,7 +176,8 @@ git tag --merged <ref> --sort=-version:refname
 ```
 
 For a root module it returns the first tag that starts with `v` followed by a digit. For a module in `<subdir>`, it
-returns the first tag that starts with `<subdir>/v` followed by a digit, with the `<subdir>/` prefix removed. With
+returns the first tag that starts with `<subdir>/v` followed by a digit, with the `<subdir>/` prefix removed. A failing
+`git tag` is not caught here: `_collect_one_go_repo()` records it as a failed read of that branch. With
 the default git configuration, `version:refname` sorts a pre-release such as `v1.2.0-rc1` above `v1.2.0`, so a
 pre-release tag can be selected.
 
@@ -202,21 +209,26 @@ clone prints `WARNING: failed to collect data from <org>/<repo>: <error>`. An ex
 recorded, as is a repository with no `go.mod` on any ref and an empty list file (see
 [Collection errors](#collection-errors)).
 
-`_find_go_modules()` lets a git failure through. `_collect_one_go_repo()` catches it for that ref, prints
-`WARNING: failed to read branch <branch> of <org>/<repo>`, records it, and goes on with the other refs. A repository
-whose refs failed to read is not also recorded as having no `go.mod`.
+`_find_go_modules()` and `_latest_semver_tag()` let a git failure through. `_collect_one_go_repo()` catches it for that
+ref, prints `WARNING: failed to read branch <branch> of <org>/<repo>`, records it, and goes on with the other refs. The
+failed ref contributes no module and no version, even for modules whose tag lookup succeeded. A repository whose refs
+failed to read is not also recorded as having no `go.mod`.
 
 ## Collection errors
 
-`record_error()` appends one line to a module-level list for each problem that loses data. Each line comes from a
-fixed template that holds only the tab name, the repository, and the branch, so git output and the clone URL with the
-token never reach it:
+`record_error()` appends one line to a module-level list for each problem that loses data. Each line comes from a fixed
+template that holds only the tab name, the repository, the branch, a `pom.xml` path, a module name, and a version, so
+git error messages and the clone URL with the token never reach it:
 
 | Situation | Line |
 |-----------|------|
 | A repository cannot be cloned | `<tab>: <org>/<repo>: failed to clone the repository` |
 | git fails to read a branch of a repository | `<tab>: <org>/<repo>: failed to read branch <branch>` |
-| A Go repository cannot be read after cloning | `<tab>: <org>/<repo>: failed to read the repository` |
+| A repository cannot be read after cloning: a Go repository, or `git branch` fails on a Java repository | `<tab>: <org>/<repo>: failed to read the repository` |
+| A Java `pom.xml` has no `artifactId`; the artifact is left out | `<tab>: <org>/<repo>: branch <branch>: <path>: no artifactId in pom.xml` |
+| A Java `pom.xml` has no `groupId`; the artifact is listed as its `artifactId` alone | `<tab>: <org>/<repo>: branch <branch>: <path>: no groupId in pom.xml` |
+| A Java module has no root `pom.xml`, or its root `pom.xml` has an empty or no `<version>`; not recorded again when that `pom.xml` was already recorded for a missing `artifactId` | `<tab>: <org>/<repo>: branch <branch>: module <module>: no version found` |
+| A Java module version has no `-SNAPSHOT` | `<tab>: <org>/<repo>: branch <branch>: module <module>: version <version> is not a -SNAPSHOT version` |
 | A Go repository has no `go.mod` on any ref | `<tab>: <org>/<repo>: no go.mod found` |
 | A list file has no repositories | `<tab>: no repositories in the config` |
 | No cloned Java repository of a list file has an `lts/*` branch | `<tab>: no lts/* branches found` |
