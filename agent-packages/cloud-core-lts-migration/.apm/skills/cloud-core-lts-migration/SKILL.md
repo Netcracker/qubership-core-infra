@@ -21,14 +21,11 @@ the libraries show versions that may belong to no release.
   - `go_libs_main.txt` and `java_libs_main_snapshot.txt`, the newest versions on `main`, which go into the next
     release: the latest tags for Go, `-SNAPSHOT` versions for Java;
   - `errors.txt`, the data the last run failed to collect. It exists only when something failed.
-
-  How the lists are built: [functional design][design].
 - **Release notes** in [`doc/lts/<release>/`][notes] of `Netcracker/qubership-core-infra`, one page per breaking or
   large change. They start with 26.3; earlier releases have none.
 - **Framework upgrade guides** in [`doc/`][doc] of the same repository, such as the Quarkus and Spring upgrades. They
   apply when the new Cloud Core versions bring a new major or minor version of the framework.
 
-[design]: https://github.com/Netcracker/qubership-core-infra/blob/main/lts-versions-script/functional-design.md
 [notes]: https://github.com/Netcracker/qubership-core-infra/tree/main/doc/lts
 [doc]: https://github.com/Netcracker/qubership-core-infra/tree/main/doc
 
