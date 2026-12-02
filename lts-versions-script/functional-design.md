@@ -90,41 +90,26 @@ Until the new major version has a tag, such as `v3.0.0`, the `main` cell of the 
 
 ## Framework versions
 
-The Frameworks rows show the versions of Spring Boot, Spring Framework, and Quarkus that the libraries of each branch
-are built with. The versions are read from the `pom.xml` files of the branch as it stands, so an LTS column shows the
-framework versions of the next patch release of that LTS line.
+The Frameworks rows show the Spring Boot, Spring Framework, and Quarkus versions that the modules of
+`qubership-core-java-libs` declare on each branch. The versions come from the branch as it stands, so an LTS column
+shows the versions of the next patch release of that LTS line, not of the last released one. For a module that
+declares no Spring Framework version, the report takes the one its Spring Boot version manages. The Java Services tab
+has no Frameworks rows, and the version list files do not include them.
 
-A version counts when a parent, a dependency (including an imported BOM), or a plugin with one of these group IDs
-declares it, as a literal or as a property defined in the same module. The `pom.xml` files under `src`, such as
-integration-test projects, are not read.
+A highlighted cell has a tooltip with the details:
 
-| Row              | Group IDs |
-|------------------|-----------|
-| Spring Boot      | `org.springframework.boot` |
-| Spring Framework | `org.springframework` |
-| Quarkus          | `io.quarkus`, `io.quarkus.platform` |
+- **Red:** the modules declare different versions of the framework. The cell shows the highest one, and the tooltip
+  lists each version with its modules:
 
-A module that declares Spring Boot but not Spring Framework counts with the Spring Framework version that
-`org.springframework.boot:spring-boot-dependencies` of that Spring Boot version manages, read from Maven Central.
+  ```text
+  4.1.2: core-internal-boms
+  4.1.1: core-springboot-starter
+  ```
 
-Only repositories that are a set of libraries, like `qubership-core-java-libs`, are read, so the Java Services tab has
-no Frameworks rows. A row is shown when at least one column has a version for it. The Frameworks rows are not in the
-version list files.
-
-When the modules of a branch declare more than one version of a framework, the cell shows the highest one and is red.
-Its tooltip lists each version with the modules that declare it:
-
-```text
-4.1.2: core-internal-boms
-4.1.1: core-springboot-starter
-```
-
-When the Spring Framework version cannot be read from Maven Central for a module that declares no Spring Framework
-version, the Spring Framework cell of that column shows `—`, and the Errors tab gets a line such as:
-
-```text
-Java Libs: failed to read the Spring Framework version of Spring Boot 4.1.2
-```
+- **Yellow:** the Spring Framework version of some modules is unknown, because the report could not look it up for
+  their Spring Boot version. The cell shows the highest known version, or `?` when none is known. The tooltip ends
+  with `unknown:` and these modules, and the Errors tab names the Spring Boot version. When the known versions also
+  differ, the cell is red, and its tooltip still ends with `unknown:`.
 
 ## Version list files
 

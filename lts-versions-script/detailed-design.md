@@ -17,6 +17,7 @@ lts-versions-script/
 ├── report.html.j2                # page template: header and tabs
 ├── java-table.html.j2            # table template of a Java tab
 ├── go-table.html.j2              # table template of a Go tab
+├── tests/                        # unit and git-backed tests of the script
 ├── functional-design.md
 └── detailed-design.md
 ```
@@ -103,41 +104,37 @@ decreases the last part of the version by one: `25.3.4-SNAPSHOT` → `25.3.3`. T
 
 ### Framework versions
 
-`_collect_monorepo()` passes every `pom.xml` outside a `src` directory to `read_pom_frameworks()`; the `pom.xml` files
-under `src`, such as the integration-test projects in `src/it` of `core-maven-plugins`, are test data. Unlike
-`extract_field()`, it parses the file as XML with `xml.etree.ElementTree`. It returns:
+Only `_collect_monorepo()` reads framework versions; `_collect_product()` returns none, so a single product adds
+nothing to the Frameworks rows. A framework version is the `<version>` of a `<parent>`, `<dependency>`, or `<plugin>`
+whose `<groupId>` maps to a framework in `_FRAMEWORK_GROUPS`:
 
-- the `<version>` of each `<parent>`, `<dependency>`, and `<plugin>` whose `<groupId>` is in `_FRAMEWORK_GROUPS`
-  (`org.springframework.boot`, `org.springframework`, `io.quarkus`, `io.quarkus.platform`);
-- the properties of the project.
+| Framework        | Group IDs |
+|------------------|-----------|
+| Spring Boot      | `org.springframework.boot` |
+| Spring Framework | `org.springframework` |
+| Quarkus          | `io.quarkus`, `io.quarkus.platform` |
 
-A file that is not valid XML is recorded as a problem and adds no versions.
+Matching by coordinates rather than by property names catches versions set directly on a dependency, such as on
+`lts/25.3` to `lts/26.2`. `read_pom_frameworks()` parses `pom.xml` as XML with `xml.etree.ElementTree`, unlike
+`extract_field()`, and also returns the project properties. The `pom.xml` files under `src`, such as the
+integration-test projects of `core-maven-plugins`, are test data and are not read.
 
-`_module_frameworks()` resolves the versions of one module with `resolve_version()`. A literal is taken as it is. A
-value `${name}` is replaced by the property of the same `pom.xml`, or, when that file does not define it, by the
-property of any `pom.xml` of the module. A value that does not resolve is left out and recorded as a problem (see
-[Collection errors](#collection-errors)). The versions are kept per module, under
-`frameworks` next to `version` and `artifacts`. `_collect_product()` returns no versions, so a repository that is a
-single product adds nothing to the Frameworks rows.
+`resolve_version()` replaces a `${name}` value with the property of the same `pom.xml` or, failing that, of any
+`pom.xml` of the module. Nested references are not followed, and a value that does not resolve is recorded as a
+problem. The result is what the branch declares, not what Maven resolves: a module that imports a released internal
+BOM gets the versions of that release.
 
-The versions are what the branch declares, not what Maven resolves: a module that imports a released internal BOM
-gets the versions of that release, while the Frameworks rows show those of `core-internal-boms` on the branch.
+For each column, `with_derived_spring_framework()` gives each module that declares Spring Boot but no Spring Framework
+the version that `spring-boot-dependencies` of its Spring Boot version manages. `spring_framework_version()` reads it
+from Maven Central and caches the result, a failure included, for the run. A module whose lookup failed keeps its
+other versions and is returned as unknown for Spring Framework.
 
-For each branch and for `main`, two functions build the Frameworks cells from the modules of all repositories of the
-config:
+`summarize_frameworks()` then builds one cell per framework from the modules of all repositories of the config:
 
-1. `with_derived_spring_framework()` adds a Spring Framework version to each module that declares Spring Boot but no
-   Spring Framework: `spring_framework_version()` downloads `spring-boot-dependencies-<version>.pom` from Maven Central
-   (`SPRING_BOOT_BOM_URL`) and reads `<spring-framework.version>`. The result of each Spring Boot version, a failure
-   included, is cached for the run with `lru_cache`. When the lookup fails for any module, Spring Framework is dropped from every
-   module of the column, so a partial result cannot hide a conflict.
-2. `summarize_frameworks()` groups the modules by framework and version and builds one cell per framework.
-
-A cell holds:
-
-- `version`: the highest declared version, compared by the numbers in it (`version_key()`);
-- `conflict`: set when the modules declare more than one version;
-- `tooltip`: one line per version, highest first, `<version>: <module>, <module>`.
+- `version`: the highest version, compared by its numbers (`version_key()`), or `None` when no module has a known one;
+- `conflict`: the modules declare more than one version;
+- `incomplete`: the version of some modules is unknown;
+- `tooltip`: one `<version>: <modules>` line per version, highest first, then `unknown: <modules>` when incomplete.
 
 ### Merging results and errors
 
@@ -240,8 +237,8 @@ version, so git error messages and the clone URL with the token never reach it.
 | A Go repository has no `go.mod` on any branch | `<tab>: <org>/<repo>: no go.mod found` |
 | The config of a tab is empty | `<tab>: no repositories in the config` |
 | No cloned Java repository of a config has an `lts/*` branch | `<tab>: no lts/* branches found` |
-| The Spring Framework version of a Spring Boot version cannot be read from Maven Central; recorded once per Spring Boot version | `<tab>: failed to read the Spring Framework version of Spring Boot <version>` |
-| A Spring Boot, Spring Framework, or Quarkus version in a `pom.xml` of a set of libraries refers to a property that the module does not define; the declaration is left out | `<tab>: <org>/<repo>: branch <branch>: <path>: cannot resolve the <framework> version <value>` |
+| The Spring Framework version of a Spring Boot version cannot be read from Maven Central; recorded once per tab and Spring Boot version | `<tab>: failed to read the Spring Framework version of Spring Boot <version>` |
+| A framework version in a `pom.xml` of a set of libraries does not resolve to a literal; the declaration is left out | `<tab>: <org>/<repo>: branch <branch>: <path>: cannot resolve the <framework> version <value>` |
 | A `pom.xml` of a set of libraries is not valid XML; it adds no framework versions | `<tab>: <org>/<repo>: branch <branch>: <path>: cannot parse pom.xml` |
 
 A missing branch is not an error: `get_ref()` reports it with `RuntimeError`, and the cells stay empty without a record.
@@ -314,9 +311,10 @@ the data of the four tabs (`None` for a tab without data), the generation time i
   `errors` is not empty, the last tab is Errors with these lines.
 - `java-table.html.j2` and `go-table.html.j2` hold the tables. The first cell of a module or repository spans its rows
   with `rowspan`. The Java template shows the module version only for the artifacts the branch has, and `—` in the
-  other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks; a cell with
-  `conflict` gets the `conflict` class (red) and its `tooltip` as the `title` attribute. The Go template shows
-  `not published yet` with the `unpub` class (grey italics) in place of the usual version style.
+  other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks. A cell with
+  `conflict` gets the `conflict` class (red), otherwise a cell with `incomplete` gets the `incomplete` class (yellow);
+  either gets its `tooltip` as the `title` attribute. The Go template shows `not published yet` with the `unpub` class
+  (grey italics) in place of the usual version style.
 
 ## Workflow
 
@@ -331,3 +329,13 @@ the data of the four tabs (`None` for a tab without data), the generation time i
 
 The `GH_ACCESS_TOKEN` secret is passed to the script as `GH_TOKEN` and is used to clone all repositories. The
 deployment uses the `GITHUB_TOKEN` of the workflow.
+
+## Tests
+
+The tests in `tests/` use `unittest` and need `git` and `jinja2`. They build small git repositories in a temporary
+directory in place of the GitHub clones and replace the Maven Central lookup, so they run offline. The workflow does
+not run them; run them from `lts-versions-script` after changing the script:
+
+```bash
+python3 -B -m unittest discover -s tests
+```

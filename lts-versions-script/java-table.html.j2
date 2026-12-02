@@ -1,8 +1,8 @@
 {% macro framework_cell(fw) %}
 {% if not fw %}
 <td class="miss">—</td>
-{% elif fw.conflict %}
-<td class="ver conflict" title="{{ fw.tooltip | e }}"><span>{{ fw.version }}</span></td>
+{% elif fw.conflict or fw.incomplete %}
+<td class="ver{% if fw.conflict %} conflict{% else %} incomplete{% endif %}" title="{{ fw.tooltip | e }}"><span>{{ fw.version or '?' }}</span></td>
 {% else %}
 <td class="ver"><span>{{ fw.version }}</span></td>
 {% endif %}

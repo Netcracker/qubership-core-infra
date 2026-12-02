@@ -207,7 +207,7 @@ def spring_framework_version(tab, boot_version):
 
 def with_derived_spring_framework(tab, modules_data):
     result = {}
-    lookup_failed = False
+    unknown = set()
     for module, d in modules_data.items():
         frameworks = {framework: set(versions) for framework, versions in d['frameworks'].items()}
         if not frameworks.get(SPRING_FRAMEWORK):
@@ -216,15 +216,12 @@ def with_derived_spring_framework(tab, modules_data):
                 if spring_version:
                     frameworks.setdefault(SPRING_FRAMEWORK, set()).add(spring_version)
                 else:
-                    lookup_failed = True
+                    unknown.add(module)
         result[module] = frameworks
-    if lookup_failed:
-        for frameworks in result.values():
-            frameworks.pop(SPRING_FRAMEWORK, None)
-    return result
+    return result, {SPRING_FRAMEWORK: unknown}
 
 
-def summarize_frameworks(module_frameworks):
+def summarize_frameworks(module_frameworks, unknown_modules):
     declared = {framework: defaultdict(set) for framework in FRAMEWORKS}
     for module, frameworks in module_frameworks.items():
         for framework, versions in frameworks.items():
@@ -232,13 +229,18 @@ def summarize_frameworks(module_frameworks):
                 declared[framework][version].add(module)
     summary = {}
     for framework, by_version in declared.items():
-        if not by_version:
+        unknown = sorted(unknown_modules.get(framework, ()))
+        if not by_version and not unknown:
             continue
         versions = sorted(by_version, key=version_key, reverse=True)
+        lines = [f'{v}: {", ".join(sorted(by_version[v]))}' for v in versions]
+        if unknown:
+            lines.append(f'unknown: {", ".join(unknown)}')
         summary[framework] = {
-            'version': versions[0],
+            'version': versions[0] if versions else None,
             'conflict': len(versions) > 1,
-            'tooltip': '\n'.join(f'{v}: {", ".join(sorted(by_version[v]))}' for v in versions),
+            'incomplete': bool(unknown),
+            'tooltip': '\n'.join(lines),
         }
     return summary
 
@@ -464,7 +466,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
             branch_data.update(_collect_java_branch_or_record(tab, org_repo, repo, branch))
         versions[branch] = {m: d['version'] for m, d in branch_data.items()}
         branch_artifacts[branch] = {m: d['artifacts'] for m, d in branch_data.items()}
-        frameworks[branch] = summarize_frameworks(with_derived_spring_framework(tab, branch_data))
+        frameworks[branch] = summarize_frameworks(*with_derived_spring_framework(tab, branch_data))
         for module, d in branch_data.items():
             all_artifacts[module].update(d['artifacts'])
 
@@ -474,7 +476,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
         main_data.update(_collect_java_branch_or_record(tab, org_repo, repo, 'main', raw_version=True))
     main_versions = {m: d['version'] for m, d in main_data.items()}
     main_artifacts = {m: d['artifacts'] for m, d in main_data.items()}
-    main_frameworks = summarize_frameworks(with_derived_spring_framework(tab, main_data))
+    main_frameworks = summarize_frameworks(*with_derived_spring_framework(tab, main_data))
     for module, d in main_data.items():
         all_artifacts[module].update(d['artifacts'])
 
