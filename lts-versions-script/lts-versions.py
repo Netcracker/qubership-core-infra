@@ -17,6 +17,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -29,6 +32,23 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 NOT_PUBLISHED = 'not published yet'
 
 ERRORS_FILE = 'errors.txt'
+
+SPRING_BOOT = 'Spring Boot'
+SPRING_FRAMEWORK = 'Spring Framework'
+QUARKUS = 'Quarkus'
+FRAMEWORKS = (SPRING_BOOT, SPRING_FRAMEWORK, QUARKUS)
+
+_FRAMEWORK_GROUPS = {
+    'org.springframework.boot': SPRING_BOOT,
+    'org.springframework': SPRING_FRAMEWORK,
+    'io.quarkus': QUARKUS,
+    'io.quarkus.platform': QUARKUS,
+}
+
+_PROPERTY_REF = re.compile(r'\$\{([^}]+)\}')
+
+SPRING_BOOT_BOM_URL = ('https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/'
+                       '{0}/spring-boot-dependencies-{0}.pom')
 
 _errors = []
 
@@ -128,6 +148,101 @@ def released_version(snapshot):
     return f'{prefix}.{int(patch) - 1}'
 
 
+def version_key(version):
+    return tuple(int(part) for part in re.findall(r'\d+', version))
+
+
+def _local_name(tag):
+    return tag.rsplit('}', 1)[-1]
+
+
+def _children(element, name):
+    return [child for child in element if _local_name(child.tag) == name]
+
+
+def read_pom_frameworks(pom_bytes):
+    root = ET.fromstring(pom_bytes)
+    usages = []
+    for element in root.iter():
+        if _local_name(element.tag) in ('parent', 'dependency', 'plugin'):
+            fields = {_local_name(child.tag): (child.text or '').strip() for child in element}
+            framework = _FRAMEWORK_GROUPS.get(fields.get('groupId'))
+            if framework and fields.get('version'):
+                usages.append((framework, fields['version']))
+    properties = defaultdict(set)
+    for block in _children(root, 'properties'):
+        for prop in block:
+            value = (prop.text or '').strip()
+            if value:
+                properties[_local_name(prop.tag)].add(value)
+    return usages, properties
+
+
+def resolve_version(value, file_properties, module_properties):
+    match = _PROPERTY_REF.fullmatch(value)
+    if not match:
+        return set() if '${' in value else {value}
+    name = match.group(1)
+    candidates = file_properties.get(name) or module_properties.get(name) or set()
+    return {candidate for candidate in candidates if '${' not in candidate}
+
+
+@lru_cache(maxsize=None)
+def spring_framework_version(tab, boot_version):
+    url = SPRING_BOOT_BOM_URL.format(urllib.parse.quote(boot_version))
+    version = None
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            text = response.read().decode('utf-8', errors='replace')
+        match = re.search(r'<spring-framework\.version>\s*([^<]*?)\s*</spring-framework\.version>', text)
+        version = match.group(1) if match else None
+        if not version:
+            print(f'  WARNING: no spring-framework.version in {url}', file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(f'  WARNING: failed to read {url}: {e}', file=sys.stderr)
+    if not version:
+        record_error(tab, f'failed to read the Spring Framework version of Spring Boot {boot_version}')
+    return version
+
+
+def with_derived_spring_framework(tab, modules_data):
+    result = {}
+    lookup_failed = False
+    for module, d in modules_data.items():
+        frameworks = {framework: set(versions) for framework, versions in d['frameworks'].items()}
+        if not frameworks.get(SPRING_FRAMEWORK):
+            for boot_version in frameworks.get(SPRING_BOOT, ()):
+                spring_version = spring_framework_version(tab, boot_version)
+                if spring_version:
+                    frameworks.setdefault(SPRING_FRAMEWORK, set()).add(spring_version)
+                else:
+                    lookup_failed = True
+        result[module] = frameworks
+    if lookup_failed:
+        for frameworks in result.values():
+            frameworks.pop(SPRING_FRAMEWORK, None)
+    return result
+
+
+def summarize_frameworks(module_frameworks):
+    declared = {framework: defaultdict(set) for framework in FRAMEWORKS}
+    for module, frameworks in module_frameworks.items():
+        for framework, versions in frameworks.items():
+            for version in versions:
+                declared[framework][version].add(module)
+    summary = {}
+    for framework, by_version in declared.items():
+        if not by_version:
+            continue
+        versions = sorted(by_version, key=version_key, reverse=True)
+        summary[framework] = {
+            'version': versions[0],
+            'conflict': len(versions) > 1,
+            'tooltip': '\n'.join(f'{v}: {", ".join(sorted(by_version[v]))}' for v in versions),
+        }
+    return summary
+
+
 def _has_own_version(pom_text):
     in_parent = False
     for line in pom_text.splitlines():
@@ -191,6 +306,22 @@ def _module_version(module, root_version, root_pom_reported, raw_version, proble
     return root_version if raw_version else released_version(root_version)
 
 
+def _module_frameworks(poms, problems):
+    module_properties = defaultdict(set)
+    for _, _, file_properties in poms:
+        for name, values in file_properties.items():
+            module_properties[name].update(values)
+    frameworks = defaultdict(set)
+    for path, usages, file_properties in poms:
+        for framework, value in usages:
+            versions = resolve_version(value, file_properties, module_properties)
+            if versions:
+                frameworks[framework].update(versions)
+            else:
+                problems.append(f'{path}: cannot resolve the {framework} version {value}')
+    return frameworks
+
+
 def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
     pom_paths = [p for p in all_paths if p.endswith('pom.xml') and '/' in p]
     if not pom_paths:
@@ -199,14 +330,21 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
     data = {}
     root_versions = {}
     reported_roots = set()
+    module_poms = defaultdict(list)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
             f = tar.extractfile(member)
             if f is None:
                 continue
-            content = f.read().decode('utf-8', errors='replace')
+            raw     = f.read()
+            content = raw.decode('utf-8', errors='replace')
             parts   = member.name.split('/')
             module  = parts[0]
+            if 'src' not in parts:
+                try:
+                    module_poms[module].append((member.name, *read_pom_frameworks(raw)))
+                except ET.ParseError:
+                    problems.append(f'{member.name}: cannot parse pom.xml')
             artifact = _read_artifact(member.name, content, problems)
             if artifact is None:
                 if len(parts) == 2:
@@ -220,6 +358,7 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
     for module, d in data.items():
         d['version'] = _module_version(module, root_versions.get(module), module in reported_roots,
                                        raw_version, problems)
+        d['frameworks'] = _module_frameworks(module_poms[module], problems)
     return data
 
 
@@ -247,7 +386,7 @@ def _collect_product(repo, ref, all_paths, raw_version, problems):
             if member.name == 'pom.xml':
                 root_version = extract_field(content, 'version')
     version = _module_version(module_name, root_version, root_pom_reported, raw_version, problems)
-    return {module_name: {'version': version, 'artifacts': artifacts}}
+    return {module_name: {'version': version, 'artifacts': artifacts, 'frameworks': {}}}
 
 
 def _clone_java_repos(tab, org_repos, token, tmpdir):
@@ -318,12 +457,14 @@ def _collect_java_from_clones(tab, org_repos, repos):
     all_artifacts = defaultdict(set)
     versions = {}
     branch_artifacts = {}
+    frameworks = {}
     for branch in branches:
         branch_data = {}
         for org_repo, repo in repos:
             branch_data.update(_collect_java_branch_or_record(tab, org_repo, repo, branch))
         versions[branch] = {m: d['version'] for m, d in branch_data.items()}
         branch_artifacts[branch] = {m: d['artifacts'] for m, d in branch_data.items()}
+        frameworks[branch] = summarize_frameworks(with_derived_spring_framework(tab, branch_data))
         for module, d in branch_data.items():
             all_artifacts[module].update(d['artifacts'])
 
@@ -333,15 +474,19 @@ def _collect_java_from_clones(tab, org_repos, repos):
         main_data.update(_collect_java_branch_or_record(tab, org_repo, repo, 'main', raw_version=True))
     main_versions = {m: d['version'] for m, d in main_data.items()}
     main_artifacts = {m: d['artifacts'] for m, d in main_data.items()}
+    main_frameworks = summarize_frameworks(with_derived_spring_framework(tab, main_data))
     for module, d in main_data.items():
         all_artifacts[module].update(d['artifacts'])
 
     file_order = {r.split('/')[-1]: i for i, r in enumerate(org_repos)}
     modules    = sorted(all_artifacts, key=lambda m: file_order.get(m, len(file_order)))
     artifacts  = {m: sorted(all_artifacts[m]) for m in modules}
+    framework_rows = [f for f in FRAMEWORKS
+                      if f in main_frameworks or any(f in summary for summary in frameworks.values())]
     return dict(branches=branches, modules=modules, artifacts=artifacts,
                 versions=versions, main_versions=main_versions,
-                branch_artifacts=branch_artifacts, main_artifacts=main_artifacts)
+                branch_artifacts=branch_artifacts, main_artifacts=main_artifacts,
+                frameworks=frameworks, main_frameworks=main_frameworks, framework_rows=framework_rows)
 
 
 # ── Go ───────────────────────────────────────────────────────────────────────

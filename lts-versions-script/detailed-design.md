@@ -101,6 +101,44 @@ is recorded as an error, and its cell stays empty. For an `lts/*` branch, `relea
 decreases the last part of the version by one: `25.3.4-SNAPSHOT` → `25.3.3`. The last part is parsed with `int()`, so
 `X.Y.0-SNAPSHOT` gives `X.Y.-1`. For `main`, the version is taken as it stands.
 
+### Framework versions
+
+`_collect_monorepo()` passes every `pom.xml` outside a `src` directory to `read_pom_frameworks()`; the `pom.xml` files
+under `src`, such as the integration-test projects in `src/it` of `core-maven-plugins`, are test data. Unlike
+`extract_field()`, it parses the file as XML with `xml.etree.ElementTree`. It returns:
+
+- the `<version>` of each `<parent>`, `<dependency>`, and `<plugin>` whose `<groupId>` is in `_FRAMEWORK_GROUPS`
+  (`org.springframework.boot`, `org.springframework`, `io.quarkus`, `io.quarkus.platform`);
+- the properties of the project.
+
+A file that is not valid XML is recorded as a problem and adds no versions.
+
+`_module_frameworks()` resolves the versions of one module with `resolve_version()`. A literal is taken as it is. A
+value `${name}` is replaced by the property of the same `pom.xml`, or, when that file does not define it, by the
+property of any `pom.xml` of the module. A value that does not resolve is left out and recorded as a problem (see
+[Collection errors](#collection-errors)). The versions are kept per module, under
+`frameworks` next to `version` and `artifacts`. `_collect_product()` returns no versions, so a repository that is a
+single product adds nothing to the Frameworks rows.
+
+The versions are what the branch declares, not what Maven resolves: a module that imports a released internal BOM
+gets the versions of that release, while the Frameworks rows show those of `core-internal-boms` on the branch.
+
+For each branch and for `main`, two functions build the Frameworks cells from the modules of all repositories of the
+config:
+
+1. `with_derived_spring_framework()` adds a Spring Framework version to each module that declares Spring Boot but no
+   Spring Framework: `spring_framework_version()` downloads `spring-boot-dependencies-<version>.pom` from Maven Central
+   (`SPRING_BOOT_BOM_URL`) and reads `<spring-framework.version>`. The result of each Spring Boot version, a failure
+   included, is cached for the run with `lru_cache`. When the lookup fails for any module, Spring Framework is dropped from every
+   module of the column, so a partial result cannot hide a conflict.
+2. `summarize_frameworks()` groups the modules by framework and version and builds one cell per framework.
+
+A cell holds:
+
+- `version`: the highest declared version, compared by the numbers in it (`version_key()`);
+- `conflict`: set when the modules declare more than one version;
+- `tooltip`: one line per version, highest first, `<version>: <module>, <module>`.
+
 ### Merging results and errors
 
 The results of all repositories of the config go into one dictionary keyed by module name. When module names collide,
@@ -202,6 +240,9 @@ version, so git error messages and the clone URL with the token never reach it.
 | A Go repository has no `go.mod` on any branch | `<tab>: <org>/<repo>: no go.mod found` |
 | The config of a tab is empty | `<tab>: no repositories in the config` |
 | No cloned Java repository of a config has an `lts/*` branch | `<tab>: no lts/* branches found` |
+| The Spring Framework version of a Spring Boot version cannot be read from Maven Central; recorded once per Spring Boot version | `<tab>: failed to read the Spring Framework version of Spring Boot <version>` |
+| A Spring Boot, Spring Framework, or Quarkus version in a `pom.xml` of a set of libraries refers to a property that the module does not define; the declaration is left out | `<tab>: <org>/<repo>: branch <branch>: <path>: cannot resolve the <framework> version <value>` |
+| A `pom.xml` of a set of libraries is not valid XML; it adds no framework versions | `<tab>: <org>/<repo>: branch <branch>: <path>: cannot parse pom.xml` |
 
 A missing branch is not an error: `get_ref()` reports it with `RuntimeError`, and the cells stay empty without a record.
 
@@ -226,6 +267,9 @@ line per error. When there are no errors, the file is not written, and a file le
 | `main_versions` | Module → `-SNAPSHOT` version on `main`. |
 | `branch_artifacts` | Branch → dictionary of module → set of `groupId:artifactId` on that branch. |
 | `main_artifacts` | Module → set of `groupId:artifactId` on `main`. |
+| `frameworks` | Branch → dictionary of framework name → Frameworks cell (see [Framework versions](#framework-versions)). |
+| `main_frameworks` | Framework name → Frameworks cell on `main`. |
+| `framework_rows` | Framework names with a cell in at least one column, in the order Spring Boot, Spring Framework, Quarkus. Empty when no repository of the config is a set of libraries. |
 | `export_prefix` | `java_libs_` or `java_services_`, added by `main()`. |
 
 `collect_go()` returns a dictionary:
@@ -270,8 +314,9 @@ the data of the four tabs (`None` for a tab without data), the generation time i
   `errors` is not empty, the last tab is Errors with these lines.
 - `java-table.html.j2` and `go-table.html.j2` hold the tables. The first cell of a module or repository spans its rows
   with `rowspan`. The Java template shows the module version only for the artifacts the branch has, and `—` in the
-  other cells. The Go template shows `not published yet` with the `unpub` class (grey italics) in place of the usual
-  version style.
+  other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks; a cell with
+  `conflict` gets the `conflict` class (red) and its `tooltip` as the `title` attribute. The Go template shows
+  `not published yet` with the `unpub` class (grey italics) in place of the usual version style.
 
 ## Workflow
 

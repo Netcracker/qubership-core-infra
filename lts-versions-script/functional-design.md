@@ -59,6 +59,8 @@ artifact or module, or that its version could not be determined. When an error p
 reason.
 The value `not published yet` appears only for Go modules and is described below.
 
+The Java Libs table opens with the **Frameworks** rows, described in [Framework versions](#framework-versions).
+
 ## Which version is shown
 
 ### Java
@@ -85,6 +87,44 @@ the path, for example from `.../v2` to `.../v3`. The module then has two rows: `
 branches and `.../v3` with the version on `main`.
 
 Until the new major version has a tag, such as `v3.0.0`, the `main` cell of the `.../v3` row shows `not published yet`.
+
+## Framework versions
+
+The Frameworks rows show the versions of Spring Boot, Spring Framework, and Quarkus that the libraries of each branch
+are built with. The versions are read from the `pom.xml` files of the branch as it stands, so an LTS column shows the
+framework versions of the next patch release of that LTS line.
+
+A version counts when a parent, a dependency (including an imported BOM), or a plugin with one of these group IDs
+declares it, as a literal or as a property defined in the same module. The `pom.xml` files under `src`, such as
+integration-test projects, are not read.
+
+| Row              | Group IDs |
+|------------------|-----------|
+| Spring Boot      | `org.springframework.boot` |
+| Spring Framework | `org.springframework` |
+| Quarkus          | `io.quarkus`, `io.quarkus.platform` |
+
+A module that declares Spring Boot but not Spring Framework counts with the Spring Framework version that
+`org.springframework.boot:spring-boot-dependencies` of that Spring Boot version manages, read from Maven Central.
+
+Only repositories that are a set of libraries, like `qubership-core-java-libs`, are read, so the Java Services tab has
+no Frameworks rows. A row is shown when at least one column has a version for it. The Frameworks rows are not in the
+version list files.
+
+When the modules of a branch declare more than one version of a framework, the cell shows the highest one and is red.
+Its tooltip lists each version with the modules that declare it:
+
+```text
+4.1.2: core-internal-boms
+4.1.1: core-springboot-starter
+```
+
+When the Spring Framework version cannot be read from Maven Central for a module that declares no Spring Framework
+version, the Spring Framework cell of that column shows `—`, and the Errors tab gets a line such as:
+
+```text
+Java Libs: failed to read the Spring Framework version of Spring Boot 4.1.2
+```
 
 ## Version list files
 
@@ -126,7 +166,8 @@ run. This happens, for example, when no data could be collected for any tab.
 ## Running locally
 
 The script needs Python 3.9 or later with the `jinja2` package, and `git`. It clones the repositories itself, with the
-GitHub token from the `GH_TOKEN` environment variable.
+GitHub token from the `GH_TOKEN` environment variable. For the Spring Framework row, it also needs access to Maven
+Central (`repo1.maven.org`).
 
 ```bash
 pip install jinja2
