@@ -165,7 +165,7 @@ com.netcracker.cloud:microservice-restclient-report-aggregate:7.2.10
 com.netcracker.cloud:microservice-restclient-resttemplate:7.2.10
 com.netcracker.cloud:microservice-restclient-test-utils:7.2.10
 com.netcracker.cloud:microservice-restclient-webclient:7.2.10
-com.netcracker.cloud:netcracker-spring-boot-starter-parent:12.2.10
+com.netcracker.cloud:netcracker-spring-boot-starter-parent:12.2.11
 com.netcracker.cloud.security.core.utils:core-utils-aggregator:3.2.10
 com.netcracker.cloud.security.core.utils:k8s-utils:3.2.10
 com.netcracker.cloud.security.core.utils:tls-utils:3.2.10
