@@ -121,6 +121,7 @@ jobs:
           no-cache: ${{ env.ACT == 'true' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
           context: ${{ matrix.component.context }}
           file: ${{ matrix.component.file }}
+          build-args: ${{ matrix.component['build-args'] }}
           platforms: ${{ env.ACT == 'true' && 'linux/amd64' || needs.prepare.outputs.platforms }}
           push: ${{ env.ACT != 'true' && env.PUBLISH == 'true' }}
           load: ${{ env.ACT == 'true' }}
