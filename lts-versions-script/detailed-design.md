@@ -126,15 +126,16 @@ BOM gets the versions of that release.
 
 For each column, `with_derived_spring_framework()` gives each module that declares Spring Boot but no Spring Framework
 the version that `spring-boot-dependencies` of its Spring Boot version manages. `spring_framework_version()` reads it
-from Maven Central and caches the result, a failure included, for the run. A module whose lookup failed keeps its
-other versions and is returned as unknown for Spring Framework.
+from Maven Central, making up to three attempts, and caches the result, a failure included, for the run. When a lookup
+fails, Spring Framework is returned as unknown for the column.
 
-`summarize_frameworks()` then builds one cell per framework from the modules of all repositories of the config:
+`summarize_frameworks()` then builds one cell per framework from the modules of all repositories of the config. A
+framework that is unknown for the column gets the cell `{'unknown': True}`, whatever the other modules declare. Any
+other cell has:
 
-- `version`: the highest version, compared by its numbers (`version_key()`), or `None` when no module has a known one;
+- `version`: the highest version, compared by its numbers (`version_key()`);
 - `conflict`: the modules declare more than one version;
-- `incomplete`: the version of some modules is unknown;
-- `tooltip`: one `<version>: <modules>` line per version, highest first, then `unknown: <modules>` when incomplete.
+- `tooltip`: one `<version>: <modules>` line per version, highest first.
 
 ### Merging results and errors
 
@@ -312,8 +313,8 @@ the data of the four tabs (`None` for a tab without data), the generation time i
 - `java-table.html.j2` and `go-table.html.j2` hold the tables. The first cell of a module or repository spans its rows
   with `rowspan`. The Java template shows the module version only for the artifacts the branch has, and `—` in the
   other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks. A cell with
-  `conflict` gets the `conflict` class (red), otherwise a cell with `incomplete` gets the `incomplete` class (yellow);
-  either gets its `tooltip` as the `title` attribute. The Go template shows `not published yet` with the `unpub` class
+  `unknown` shows `unknown` with the `unknown` class (red). A cell with `conflict` gets the `conflict` class (red) and
+  its `tooltip` as the `title` attribute. The Go template shows `not published yet` with the `unpub` class
   (grey italics) in place of the usual version style.
 
 ## Workflow

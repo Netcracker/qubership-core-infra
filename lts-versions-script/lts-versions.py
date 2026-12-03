@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -49,6 +50,8 @@ _PROPERTY_REF = re.compile(r'\$\{([^}]+)\}')
 
 SPRING_BOOT_BOM_URL = ('https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/'
                        '{0}/spring-boot-dependencies-{0}.pom')
+SPRING_BOOT_BOM_ATTEMPTS = 3
+SPRING_BOOT_BOM_RETRY_DELAY = 5
 
 _errors = []
 
@@ -190,16 +193,23 @@ def resolve_version(value, file_properties, module_properties):
 @lru_cache(maxsize=None)
 def spring_framework_version(tab, boot_version):
     url = SPRING_BOOT_BOM_URL.format(urllib.parse.quote(boot_version))
+    text = None
+    for attempt in range(1, SPRING_BOOT_BOM_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                text = response.read().decode('utf-8', errors='replace')
+            break
+        except (OSError, ValueError) as e:
+            print(f'  WARNING: failed to read {url} (attempt {attempt} of {SPRING_BOOT_BOM_ATTEMPTS}): {e}',
+                  file=sys.stderr)
+            if attempt < SPRING_BOOT_BOM_ATTEMPTS:
+                time.sleep(SPRING_BOOT_BOM_RETRY_DELAY)
     version = None
-    try:
-        with urllib.request.urlopen(url, timeout=30) as response:
-            text = response.read().decode('utf-8', errors='replace')
+    if text is not None:
         match = re.search(r'<spring-framework\.version>\s*([^<]*?)\s*</spring-framework\.version>', text)
         version = match.group(1) if match else None
         if not version:
             print(f'  WARNING: no spring-framework.version in {url}', file=sys.stderr)
-    except (OSError, ValueError) as e:
-        print(f'  WARNING: failed to read {url}: {e}', file=sys.stderr)
     if not version:
         record_error(tab, f'failed to read the Spring Framework version of Spring Boot {boot_version}')
     return version
@@ -216,12 +226,12 @@ def with_derived_spring_framework(tab, modules_data):
                 if spring_version:
                     frameworks.setdefault(SPRING_FRAMEWORK, set()).add(spring_version)
                 else:
-                    unknown.add(module)
+                    unknown.add(SPRING_FRAMEWORK)
         result[module] = frameworks
-    return result, {SPRING_FRAMEWORK: unknown}
+    return result, unknown
 
 
-def summarize_frameworks(module_frameworks, unknown_modules):
+def summarize_frameworks(module_frameworks, unknown_frameworks):
     declared = {framework: defaultdict(set) for framework in FRAMEWORKS}
     for module, frameworks in module_frameworks.items():
         for framework, versions in frameworks.items():
@@ -229,18 +239,16 @@ def summarize_frameworks(module_frameworks, unknown_modules):
                 declared[framework][version].add(module)
     summary = {}
     for framework, by_version in declared.items():
-        unknown = sorted(unknown_modules.get(framework, ()))
-        if not by_version and not unknown:
+        if framework in unknown_frameworks:
+            summary[framework] = {'unknown': True}
+            continue
+        if not by_version:
             continue
         versions = sorted(by_version, key=version_key, reverse=True)
-        lines = [f'{v}: {", ".join(sorted(by_version[v]))}' for v in versions]
-        if unknown:
-            lines.append(f'unknown: {", ".join(unknown)}')
         summary[framework] = {
-            'version': versions[0] if versions else None,
+            'version': versions[0],
             'conflict': len(versions) > 1,
-            'incomplete': bool(unknown),
-            'tooltip': '\n'.join(lines),
+            'tooltip': '\n'.join(f'{v}: {", ".join(sorted(by_version[v]))}' for v in versions),
         }
     return summary
 

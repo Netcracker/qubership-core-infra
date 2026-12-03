@@ -127,14 +127,14 @@ class WithDerivedSpringFrameworkTest(LtsTestCase):
         frameworks, unknown = lts.with_derived_spring_framework('Java Libs', modules)
         self.assertEqual({'4.1.2'}, frameworks['a'][lts.SPRING_BOOT])
         self.assertEqual({'7.0.10'}, frameworks['a'][lts.SPRING_FRAMEWORK])
-        self.assertEqual({lts.SPRING_FRAMEWORK: set()}, unknown)
+        self.assertEqual(set(), unknown)
 
     def test_a_declared_spring_framework_is_not_replaced(self):
         modules = {'a': {'frameworks': {lts.SPRING_BOOT: {'4.1.2'}, lts.SPRING_FRAMEWORK: {'7.0.6'}}}}
         frameworks, _ = lts.with_derived_spring_framework('Java Libs', modules)
         self.assertEqual({'7.0.6'}, frameworks['a'][lts.SPRING_FRAMEWORK])
 
-    def test_a_failed_lookup_marks_only_its_module_unknown(self):
+    def test_a_failed_lookup_makes_spring_framework_unknown(self):
         modules = {'known': {'frameworks': {lts.SPRING_FRAMEWORK: {'7.0.9'}}},
                    'derived': {'frameworks': {lts.SPRING_BOOT: {'4.1.2'}}},
                    'failed': {'frameworks': {lts.SPRING_BOOT: {'9.9.9'}}}}
@@ -142,36 +142,48 @@ class WithDerivedSpringFrameworkTest(LtsTestCase):
         self.assertEqual({'7.0.9'}, frameworks['known'][lts.SPRING_FRAMEWORK])
         self.assertEqual({'7.0.10'}, frameworks['derived'][lts.SPRING_FRAMEWORK])
         self.assertNotIn(lts.SPRING_FRAMEWORK, frameworks['failed'])
-        self.assertEqual({lts.SPRING_FRAMEWORK: {'failed'}}, unknown)
+        self.assertEqual({lts.SPRING_FRAMEWORK}, unknown)
 
 
 class SummarizeFrameworksTest(unittest.TestCase):
     def test_one_version_across_modules_is_not_a_conflict(self):
-        summary = lts.summarize_frameworks({'a': {lts.QUARKUS: {'3.33.5'}}, 'b': {lts.QUARKUS: {'3.33.5'}}}, {})
-        self.assertEqual({'version': '3.33.5', 'conflict': False, 'incomplete': False, 'tooltip': '3.33.5: a, b'},
-                         summary[lts.QUARKUS])
+        summary = lts.summarize_frameworks({'a': {lts.QUARKUS: {'3.33.5'}}, 'b': {lts.QUARKUS: {'3.33.5'}}}, set())
+        self.assertEqual({'version': '3.33.5', 'conflict': False, 'tooltip': '3.33.5: a, b'}, summary[lts.QUARKUS])
 
     def test_different_versions_are_a_conflict_listed_highest_first(self):
-        summary = lts.summarize_frameworks({'a': {lts.SPRING_BOOT: {'4.1.9'}}, 'b': {lts.SPRING_BOOT: {'4.1.10'}}}, {})
-        self.assertEqual({'version': '4.1.10', 'conflict': True, 'incomplete': False,
-                          'tooltip': '4.1.10: b\n4.1.9: a'}, summary[lts.SPRING_BOOT])
+        summary = lts.summarize_frameworks({'a': {lts.SPRING_BOOT: {'4.1.9'}}, 'b': {lts.SPRING_BOOT: {'4.1.10'}}},
+                                           set())
+        self.assertEqual({'version': '4.1.10', 'conflict': True, 'tooltip': '4.1.10: b\n4.1.9: a'},
+                         summary[lts.SPRING_BOOT])
 
-    def test_unknown_modules_make_the_cell_incomplete(self):
-        summary = lts.summarize_frameworks({'a': {lts.SPRING_FRAMEWORK: {'7.0.10'}}, 'b': {}},
-                                           {lts.SPRING_FRAMEWORK: {'b'}})
-        self.assertEqual({'version': '7.0.10', 'conflict': False, 'incomplete': True,
-                          'tooltip': '7.0.10: a\nunknown: b'}, summary[lts.SPRING_FRAMEWORK])
+    def test_an_unknown_framework_replaces_the_known_versions(self):
+        summary = lts.summarize_frameworks({'a': {lts.SPRING_FRAMEWORK: {'7.0.10'}}, 'b': {}}, {lts.SPRING_FRAMEWORK})
+        self.assertEqual({'unknown': True}, summary[lts.SPRING_FRAMEWORK])
 
-    def test_differing_known_versions_conflict_even_when_some_are_unknown(self):
-        summary = lts.summarize_frameworks({'a': {lts.SPRING_FRAMEWORK: {'7.0.10'}}, 'b': {lts.SPRING_FRAMEWORK: {'7.0.9'}},
-                                            'c': {}}, {lts.SPRING_FRAMEWORK: {'c'}})
-        self.assertEqual({'version': '7.0.10', 'conflict': True, 'incomplete': True,
-                          'tooltip': '7.0.10: a\n7.0.9: b\nunknown: c'}, summary[lts.SPRING_FRAMEWORK])
 
-    def test_a_cell_with_only_unknown_modules_has_no_version(self):
-        summary = lts.summarize_frameworks({'b': {}}, {lts.SPRING_FRAMEWORK: {'b'}})
-        self.assertEqual({'version': None, 'conflict': False, 'incomplete': True, 'tooltip': 'unknown: b'},
-                         summary[lts.SPRING_FRAMEWORK])
+class SpringFrameworkVersionTest(unittest.TestCase):
+    BOM = b'<properties><spring-framework.version>7.0.10</spring-framework.version></properties>'
+
+    def setUp(self):
+        lts._errors.clear()
+        lts.spring_framework_version.cache_clear()
+        sleep = mock.patch.object(lts.time, 'sleep')
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def lookup(self, responses):
+        with mock.patch.object(lts.urllib.request, 'urlopen', side_effect=responses) as urlopen, \
+                contextlib.redirect_stderr(io.StringIO()):
+            version = lts.spring_framework_version('Java Libs', '4.1.2')
+        return version, urlopen.call_count
+
+    def test_a_failed_request_is_retried(self):
+        self.assertEqual(('7.0.10', 2), self.lookup([OSError('timed out'), io.BytesIO(self.BOM)]))
+        self.assertEqual([], lts._errors)
+
+    def test_the_version_is_unknown_when_every_attempt_fails(self):
+        self.assertEqual((None, 3), self.lookup([OSError('timed out')] * 3))
+        self.assertEqual(['Java Libs: failed to read the Spring Framework version of Spring Boot 4.1.2'], lts._errors)
 
 
 class CollectJavaTest(unittest.TestCase):
@@ -237,15 +249,15 @@ class CollectJavaTest(unittest.TestCase):
     def test_a_spring_framework_version_set_through_a_property_is_kept(self):
         frameworks = self.data['frameworks']['lts/25.3']
         self.assertEqual('3.5.9', frameworks[lts.SPRING_BOOT]['version'])
-        self.assertEqual({'version': '6.2.15', 'conflict': False, 'incomplete': False, 'tooltip': '6.2.15: core-a'},
+        self.assertEqual({'version': '6.2.15', 'conflict': False, 'tooltip': '6.2.15: core-a'},
                          frameworks[lts.SPRING_FRAMEWORK])
 
     def test_modules_of_a_set_of_libraries_with_different_versions_conflict_on_main(self):
         frameworks = self.data['main_frameworks']
-        self.assertEqual({'version': '4.1.2', 'conflict': True, 'incomplete': False,
-                          'tooltip': '4.1.2: core-a\n4.1.1: core-b'}, frameworks[lts.SPRING_BOOT])
-        self.assertEqual({'version': '7.0.10', 'conflict': True, 'incomplete': False,
-                          'tooltip': '7.0.10: core-a\n7.0.9: core-b'}, frameworks[lts.SPRING_FRAMEWORK])
+        self.assertEqual({'version': '4.1.2', 'conflict': True, 'tooltip': '4.1.2: core-a\n4.1.1: core-b'},
+                         frameworks[lts.SPRING_BOOT])
+        self.assertEqual({'version': '7.0.10', 'conflict': True, 'tooltip': '7.0.10: core-a\n7.0.9: core-b'},
+                         frameworks[lts.SPRING_FRAMEWORK])
 
     def test_frameworks_have_rows_only_when_a_column_declares_them(self):
         self.assertEqual([lts.SPRING_BOOT, lts.SPRING_FRAMEWORK], self.data['framework_rows'])
@@ -303,27 +315,22 @@ class LatestSemverTagTest(unittest.TestCase):
 
 
 class GenerateHtmlTest(unittest.TestCase):
-    def test_highlighted_framework_cells_carry_the_tooltip(self):
+    def test_a_conflict_cell_has_a_tooltip_and_an_unknown_cell_has_none(self):
         java = {
             'branches': ['lts/26.4'], 'modules': [], 'artifacts': {}, 'versions': {}, 'main_versions': {},
             'branch_artifacts': {}, 'main_artifacts': {}, 'export_prefix': 'java_libs_',
             'framework_rows': [lts.SPRING_FRAMEWORK],
-            'frameworks': {'lts/26.4': {
-                lts.SPRING_FRAMEWORK: {'version': None, 'conflict': False, 'incomplete': True,
-                                       'tooltip': 'unknown: a'},
-            }},
+            'frameworks': {'lts/26.4': {lts.SPRING_FRAMEWORK: {'unknown': True}}},
             'main_frameworks': {
-                lts.SPRING_FRAMEWORK: {'version': '7.0.10', 'conflict': True, 'incomplete': True,
-                                       'tooltip': '7.0.10: a\n7.0.9: b\nunknown: c'},
+                lts.SPRING_FRAMEWORK: {'version': '7.0.10', 'conflict': True, 'tooltip': '7.0.10: a\n7.0.9: b'},
             },
         }
         with tempfile.TemporaryDirectory() as out:
             output = Path(out) / 'index.html'
             lts.generate_html(java, None, None, None, output)
             html = output.read_text(encoding='utf-8')
-        self.assertIn('<td class="ver incomplete" title="unknown: a"><span>?</span></td>', html)
-        self.assertIn('<td class="ver conflict" title="7.0.10: a\n7.0.9: b\nunknown: c"><span>7.0.10</span></td>',
-                      html)
+        self.assertIn('<td class="ver unknown"><span>unknown</span></td>', html)
+        self.assertIn('<td class="ver conflict" title="7.0.10: a\n7.0.9: b"><span>7.0.10</span></td>', html)
 
 
 if __name__ == '__main__':

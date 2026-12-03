@@ -91,25 +91,15 @@ Until the new major version has a tag, such as `v3.0.0`, the `main` cell of the 
 ## Framework versions
 
 The Frameworks rows show the Spring Boot, Spring Framework, and Quarkus versions that the modules of
-`qubership-core-java-libs` declare on each branch. The versions come from the branch as it stands, so an LTS column
-shows the versions of the next patch release of that LTS line, not of the last released one. For a module that
-declares no Spring Framework version, the report takes the one its Spring Boot version manages. The Java Services tab
-has no Frameworks rows, and the version list files do not include them.
+`qubership-core-java-libs` declare on each branch. For a module that declares no Spring Framework version, the report
+takes the one its Spring Boot version manages.
 
-A highlighted cell has a tooltip with the details:
+A red cell needs attention:
 
-- **Red:** the modules declare different versions of the framework. The cell shows the highest one, and the tooltip
-  lists each version with its modules:
-
-  ```text
-  4.1.2: core-internal-boms
-  4.1.1: core-springboot-starter
-  ```
-
-- **Yellow:** the Spring Framework version of some modules is unknown, because the report could not look it up for
-  their Spring Boot version. The cell shows the highest known version, or `?` when none is known. The tooltip ends
-  with `unknown:` and these modules, and the Errors tab names the Spring Boot version. When the known versions also
-  differ, the cell is red, and its tooltip still ends with `unknown:`.
+- **A version:** the modules declare different versions of the framework. The cell shows the highest one, and its
+  tooltip lists each version with its modules.
+- **`unknown`:** the report could not look up the Spring Framework version of a Spring Boot version. The Errors tab
+  names that Spring Boot version.
 
 ## Version list files
 
