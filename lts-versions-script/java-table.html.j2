@@ -1,3 +1,14 @@
+{% macro framework_cell(fw) %}
+{% if not fw %}
+<td class="miss">—</td>
+{% elif fw.unknown %}
+<td class="ver unknown"><span>unknown</span></td>
+{% elif fw.conflict %}
+<td class="ver conflict" title="{{ fw.tooltip | e }}"><span>{{ fw.version }}</span></td>
+{% else %}
+<td class="ver"><span>{{ fw.version }}</span></td>
+{% endif %}
+{% endmacro %}
 <div class="container">
   <table>
     <thead>
@@ -11,6 +22,18 @@
       </tr>
     </thead>
     <tbody>
+      {% for framework in java.framework_rows %}
+      <tr class="fw{% if loop.first %} ms{% endif %}">
+        {% if loop.first %}
+        <td class="mod" rowspan="{{ java.framework_rows | length }}">Frameworks</td>
+        {% endif %}
+        <td class="fw-name">{{ framework }}</td>
+        {% for branch in java.branches %}
+        {{ framework_cell(java.frameworks.get(branch, {}).get(framework)) }}
+        {% endfor %}
+        {{ framework_cell(java.main_frameworks.get(framework)) }}
+      </tr>
+      {% endfor %}
       {% for module in java.modules %}
       {% set module_artifacts = java.artifacts[module] %}
       {% for artifact in module_artifacts %}

@@ -59,6 +59,8 @@ artifact or module, or that its version could not be determined. When an error p
 reason.
 The value `not published yet` appears only for Go modules and is described below.
 
+The Java Libs table opens with the **Frameworks** rows, described in [Framework versions](#framework-versions).
+
 ## Which version is shown
 
 ### Java
@@ -85,6 +87,19 @@ the path, for example from `.../v2` to `.../v3`. The module then has two rows: `
 branches and `.../v3` with the version on `main`.
 
 Until the new major version has a tag, such as `v3.0.0`, the `main` cell of the `.../v3` row shows `not published yet`.
+
+## Framework versions
+
+The Frameworks rows show the Spring Boot, Spring Framework, and Quarkus versions that the modules of
+`qubership-core-java-libs` declare on each branch. For a module that declares no Spring Framework version, the report
+takes the one its Spring Boot version manages.
+
+A red cell needs attention:
+
+- **A version:** the modules declare different versions of the framework. The cell shows the highest one, and its
+  tooltip lists each version with its modules.
+- **`unknown`:** the report could not look up the Spring Framework version of a Spring Boot version. The Errors tab
+  names that Spring Boot version.
 
 ## Version list files
 
@@ -126,7 +141,8 @@ run. This happens, for example, when no data could be collected for any tab.
 ## Running locally
 
 The script needs Python 3.9 or later with the `jinja2` package, and `git`. It clones the repositories itself, with the
-GitHub token from the `GH_TOKEN` environment variable.
+GitHub token from the `GH_TOKEN` environment variable. For the Spring Framework row, it also needs access to Maven
+Central (`repo1.maven.org`).
 
 ```bash
 pip install jinja2
