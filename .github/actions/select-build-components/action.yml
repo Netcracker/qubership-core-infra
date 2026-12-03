@@ -8,11 +8,11 @@ inputs:
     description: Select all components or use a push, pull-request, or working-tree diff.
     default: all
   base-ref:
-    description: Before SHA for pushes, base ref for PRs or working-tree builds.
+    description: Override the base Git ref for pushes, PRs or working-tree builds.
   head-ref:
     description: Head Git ref. Defaults to HEAD for pushes or the second merge parent for PRs.
   default-base-ref:
-    description: Git ref to compare against on first pushes or by default in working-tree mode.
+    description: Git ref used to find the merge base for pushes and working-tree builds.
     default: origin/main
 outputs:
   components:
@@ -42,18 +42,13 @@ runs:
           trap 'rm -f "$changed_files"' EXIT
           case "$MODE" in
             push)
+              base_ref=${BASE_REF:-$DEFAULT_BASE_REF}
               head_ref=${HEAD_REF:-HEAD}
-              base=${BASE_REF:?A push requires a before SHA.}
-              if [[ "$base" =~ ^0+$ ]]; then
-                # A new branch has no previous tip. Compare its changes to the default branch.
-                base=$(git merge-base "$DEFAULT_BASE_REF" "$head_ref") || {
-                  [[ $? == 1 ]] || exit 1
-                  base=$(git hash-object -w -t tree --stdin </dev/null)
-                }
-              elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-                # A force push can leave the previous tip outside the fetched history.
-                git fetch --no-tags -- origin "$base"
-              fi
+              # Include changes from earlier pushes so a cancelled run can be replaced.
+              base=$(git merge-base "$base_ref" "$head_ref") || {
+                [[ $? == 1 ]] || exit 1
+                base=$(git hash-object -w -t tree --stdin </dev/null)
+              }
               git diff --no-renames --name-only -z "$base" "$head_ref" --
               ;;
             pull-request)

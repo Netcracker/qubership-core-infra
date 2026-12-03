@@ -26,6 +26,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.event.deleted != true && format('shared-docker-dev-{0}-{1}', github.workflow, github.ref) || format('shared-docker-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.event.deleted != true }}
+
 env:
   DEV_PUSH: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
   PUBLISH: ${{ github.event_name == 'release' || (!startsWith(github.ref, 'refs/heads/dependabot') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_docker && !inputs.dry-run))) }}
@@ -42,7 +46,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: ${{ (github.event_name == 'pull_request' || env.DEV_PUSH == 'true') && '0' || '1' }}
-          persist-credentials: ${{ env.DEV_PUSH == 'true' && env.ACT != 'true' }}
+          persist-credentials: false
       - name: Select components to build
         if: github.event_name != 'push' || github.event.deleted != true
         id: matrix
@@ -50,7 +54,7 @@ jobs:
         with:
           config-path: ${{ inputs.config-path }}
           mode: ${{ env.ACT == 'true' && 'working-tree' || github.event_name == 'pull_request' && 'pull-request' || env.DEV_PUSH == 'true' && 'push' || 'all' }}
-          base-ref: ${{ env.ACT == 'true' && (env.ACT_BASE_REF || 'origin/main') || (env.DEV_PUSH == 'true' && github.event.before) || github.event.pull_request.base.sha }}
+          base-ref: ${{ env.ACT == 'true' && (env.ACT_BASE_REF || 'origin/main') || github.event.pull_request.base.sha }}
           head-ref: ${{ github.event.pull_request.head.sha }}
           default-base-ref: refs/remotes/origin/${{ github.event.repository.default_branch || 'main' }}
 
