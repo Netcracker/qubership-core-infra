@@ -93,8 +93,8 @@ jobs:
         # language="shell script"
         run: |
           cli_name="maven-effective-dependencies-cli"
-          cliVersion="1.8.2-SNAPSHOT"
-          cliVersionSpecific="1.8.2-20260810.102245-31"
+          cliVersion="1.9.0-SNAPSHOT"
+          cliVersionSpecific="1.9.0-20261125.113512-12"
           url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${cliVersion}/${cli_name}-${cliVersionSpecific}-jar-with-dependencies.jar"
           curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
           
