@@ -4,9 +4,9 @@ The benchmarks compare the production JVM flags from Core Operator PR #243 and t
 
 ## What ran
 
-- **Core Operator** compared the previous and tuned production JVM flags with a 1 CPU and 380 MiB container limit. After each pod became ready, eight parallel writers updated 100 synthetic Mesh resources with no-op route deletions through the Kubernetes API. The script measured readiness, JVM startup GC pauses, time for all resources to reconcile, and peak container memory. [bench-core-operator.py](../extra/bench-core-operator.py)
+- **Core Operator** compared the previous and tuned production JVM flags with a 1 CPU and 380 MiB container limit. After each pod became ready, eight parallel writers updated 100 synthetic Mesh resources with no-op route deletions through the Kubernetes API. The script measured readiness, JVM startup GC pauses, time for all resources to reconcile, and peak container memory. [bench-core-operator.py](extra/bench-core-operator.py)
 
-- **Control Plane** compared `GOGC=20` and `100` with a 2 CPU and 256 MiB container limit. Each trial warmed up the v3 route-read endpoint for 6 seconds with 8 clients, measured reads for 20 seconds with 16 clients, then waited for eight sequential Mesh route updates to reconcile. The default `python:3.13-alpine` load pod sends requests directly to the pod IP. [bench-control-plane.py](../extra/bench-control-plane.py)
+- **Control Plane** compared `GOGC=20` and `100` with a 2 CPU and 256 MiB container limit. Each trial warmed up the v3 route-read endpoint for 6 seconds with 8 clients, measured reads for 20 seconds with 16 clients, then waited for eight sequential Mesh route updates to reconcile. The default `python:3.13-alpine` load pod sends requests directly to the pod IP. [bench-control-plane.py](extra/bench-control-plane.py)
 
 ## Run
 
