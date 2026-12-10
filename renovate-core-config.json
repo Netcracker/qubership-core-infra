@@ -78,6 +78,11 @@
     "matchPackageNames" : [ "org.apache.maven.plugins:maven-surefire-plugin", "org.apache.maven.plugins:maven-failsafe-plugin" ],
     "allowedVersions" : "!/^3\\.6\\.0$/"
   }, {
+    "description" : "Solution is not ready for Gateway API 1.7.x. Pin sigs.k8s.io/gateway-api to the 1.6 minor; patch updates inside 1.6 still come. Remove this rule when 1.7 is accepted.",
+    "matchManagers" : [ "gomod" ],
+    "matchPackageNames" : [ "sigs.k8s.io/gateway-api" ],
+    "allowedVersions" : "/^v?1\\.6\\./"
+  }, {
     "matchManagers" : [ "maven" ],
     "groupName" : "maven",
     "groupSlug" : "maven",
@@ -176,7 +181,7 @@
   }, {
     "matchPackageNames" : [ "com.squareup.okhttp3:mockwebserver", "com.squareup.okhttp3:okhttp" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^4.12.0$/"
+    "allowedVersions" : "/^4.12.1$/"
   }, {
     "matchPackageNames" : [ "org.slf4j:slf4j-api", "org.slf4j:slf4j-log4j12", "org.slf4j:slf4j-reload4j", "org.slf4j:slf4j-simple" ],
     "groupName" : "maven",
@@ -264,7 +269,7 @@
   }, {
     "matchPackageNames" : [ "org.springframework.cloud:spring-cloud-dependencies" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2025.1.4$/"
+    "allowedVersions" : "/^2025.1.5$/"
   }, {
     "matchPackageNames" : [ "org.flywaydb:flyway-core", "org.flywaydb:flyway-database-postgresql" ],
     "groupName" : "maven",
