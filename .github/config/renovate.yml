@@ -76,6 +76,11 @@ packageRules:
       - "org.apache.maven.plugins:maven-surefire-plugin"
       - "org.apache.maven.plugins:maven-failsafe-plugin"
     allowedVersions: "!/^3\\.6\\.0$/"
+  - description: "Solution is not ready for Gateway API 1.7.x. Pin sigs.k8s.io/gateway-api to the 1.6 minor; patch updates inside 1.6 still come. Remove this rule when 1.7 is accepted."
+    matchManagers: [ "gomod" ]
+    matchPackageNames:
+      - "sigs.k8s.io/gateway-api"
+    allowedVersions: "/^v?1\\.6\\./"
 
 platform: "github"
 platformAutomerge: true
