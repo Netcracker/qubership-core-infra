@@ -12,7 +12,7 @@ on:
         default: "main"
       repositoryToRelease:
         type: choice
-        description: "Repository to bulk release from. Select 'all' to release all repositories. qubership-mini-core and qubership-rate-limiter have no LTS branches below 26.4"
+        description: "Repository to bulk release from. Select 'all' to release all repositories. qubership-mini-core has no LTS branches below 26.4"
         options:
           - all
           - qubership-core-control-plane
@@ -22,7 +22,6 @@ on:
           - qubership-core-paas-mediation
           - qubership-core-site-management
           - qubership-mini-core
-          - qubership-rate-limiter
       ltsRelease:
         description: "LTS release"
         type: boolean
@@ -79,7 +78,7 @@ jobs:
           https://github.com/Netcracker/qubership-core-maas-agent
           https://github.com/Netcracker/qubership-core-paas-mediation
           https://github.com/Netcracker/qubership-core-site-management"
-          # mini-core and rate-limiter have no LTS branches below 26.4
+          # mini-core has no LTS branches below 26.4
           exclude_new_services=false
           if [[ "${BRANCH}" =~ ^lts/([0-9]+)\.([0-9]+) ]]; then
             major="${BASH_REMATCH[1]}"
@@ -89,11 +88,10 @@ jobs:
             fi
           fi
           if [ "${exclude_new_services}" = "true" ]; then
-            echo "Source branch ${BRANCH} is below lts/26.4: qubership-mini-core and qubership-rate-limiter have no such branch"
+            echo "Source branch ${BRANCH} is below lts/26.4: qubership-mini-core has no such branch"
           else
             repositories="${repositories}
-          https://github.com/Netcracker/qubership-mini-core
-          https://github.com/Netcracker/qubership-rate-limiter"
+          https://github.com/Netcracker/qubership-mini-core"
           fi
           echo "exclude_new_services=${exclude_new_services}" >> "${GITHUB_OUTPUT}"
           echo "repositories=\n${repositories}"
@@ -169,8 +167,8 @@ jobs:
           fi
           if [ "${EXCLUDE_NEW_SERVICES}" = "true" ]; then
             case "${REPOSITORY_TO_RELEASE}" in
-              qubership-mini-core|qubership-rate-limiter)
-                echo "qubership-mini-core and qubership-rate-limiter have no branch below lts/26.4"
+              qubership-mini-core)
+                echo "qubership-mini-core has no branch below lts/26.4"
                 exit 1
                 ;;
             esac
