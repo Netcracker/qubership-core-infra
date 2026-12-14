@@ -133,6 +133,8 @@ server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: 
 - `fiber.NetworkTCP` means IPv4 and IPv6. Without `fiber.ListenConfig`, the server listens on IPv4 only, as on v2
   without `Network`. `server.StartServerOnAddress` takes the same argument.
 - If you only delete `Network` from `fiber.Config` to make the code compile, the service stops accepting IPv6.
+- Leave the TLS fields of `fiber.ListenConfig`, such as `CertFile` or `TLSConfig`, unset: `server.StartServer` panics at
+  startup if one is set. The server takes its TLS settings from `utils.GetTlsConfig()` of qubership-core-lib-go.
 
 ### Step 5. Keep the `Content-Type` header of JSON responses
 
