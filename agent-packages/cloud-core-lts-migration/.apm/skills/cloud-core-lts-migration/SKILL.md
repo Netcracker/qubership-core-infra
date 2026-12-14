@@ -37,6 +37,9 @@ Take LTS membership and target versions only from these sources. Library tags, M
   following the latest released LTS, offer the `main` versions as a preview. For later targets, no preview is
   available. Migrate to the preview only with the user's agreement, and report that its release notes may be
   incomplete.
+- **Source release not named.** A list holds only the latest version of each library in that LTS, so compare major
+  and minor versions only. For each Cloud Core dependency, take the newest LTS whose listed version is at or below the
+  service's; the oldest of these is the source. Confirm it with the user.
 - **A new Go major version can be listed as `not published yet`.** The list then has no row for the old path either.
   Keep the service's current module path and version. Report that migration of this dependency is blocked until
   the new major is published.
