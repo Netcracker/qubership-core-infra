@@ -29,13 +29,20 @@ The other changes in Fiber itself, not related to fiber-server-utils, are descri
 
 ### Step 1. Update the dependencies
 
-Replace the module paths in `go.mod` and in every import:
+Replace the module paths in every import:
 
 | v2 | v3 |
 | --- | --- |
 | `github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2` | `github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3` |
 | `github.com/gofiber/fiber/v2` | `github.com/gofiber/fiber/v3` |
 | `github.com/gofiber/adaptor/v2` | `github.com/gofiber/fiber/v3/middleware/adaptor` |
+
+Then update `go.mod`:
+
+```bash
+go get github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3@v3.0.0
+go mod tidy
+```
 
 After `go mod tidy`, check which old versions are left among the dependencies, transitive ones included. The command
 lists them; a module in its output can come from a dependency that has not moved to Fiber v3 yet:
