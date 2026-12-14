@@ -255,7 +255,7 @@ does not apply to rate-limiter, which answers a request to an unknown path itsel
    `application/<type>+json`**, such as `text/json`, in dbaas-agent, site-management, core-legacy-api, and
    paas-mediation
    - v2: the body is parsed as JSON, and the request is executed.
-   - v3: the request is declined and changes nothing: `400`, `500` in dbaas-agent.
+   - v3: the request is declined and changes nothing: `400` (`500` in dbaas-agent).
    - Bodies with `application/json` and `application/<type>+json` are accepted the same way on v2 and v3.
 2. **The paas-mediation response to malformed JSON in a request that creates or updates a config map, route, or
    service**
