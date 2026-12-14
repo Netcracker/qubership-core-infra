@@ -1,3 +1,10 @@
+{% macro version_cell(ver, unrel, is_snap=False) %}
+{% if unrel %}
+<td class="ver{% if is_snap %} snap{% endif %} unreleased" title="{{ unrel.tooltip | e }}"><span>{{ ver }}</span>{% if unrel.compare_url %}<a class="unrel" href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">+{{ unrel.count }}</a>{% else %}<span class="unrel">+{{ unrel.count }}</span>{% endif %}</td>
+{% else %}
+<td class="ver{% if is_snap %} snap{% endif %}"><span>{{ ver }}</span></td>
+{% endif %}
+{% endmacro %}
 <div class="container">
   <table>
     <thead>
@@ -24,7 +31,7 @@
         {% if ver == not_published %}
         <td class="unpub">{{ ver }}</td>
         {% elif ver %}
-        <td class="ver"><span>{{ ver }}</span></td>
+        {{ version_cell(ver, go.get('unreleased', {}).get(branch, {}).get(mod_path)) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
@@ -33,7 +40,7 @@
         {% if snap == not_published %}
         <td class="unpub">{{ snap }}</td>
         {% elif snap %}
-        <td class="ver snap"><span>{{ snap }}</span></td>
+        {{ version_cell(snap, go.get('main_unreleased', {}).get(mod_path), is_snap=True) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}

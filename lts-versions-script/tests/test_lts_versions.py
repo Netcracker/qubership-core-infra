@@ -299,8 +299,8 @@ class CollectGoRepoTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir, \
                 mock.patch.object(lts, '_clone_repo', side_effect=lambda org_repo, token, d: clone(self.origin, d)):
             modules = lts._collect_one_go_repo('Go Libs', 'Netcracker/lib', '', tmpdir)
-        self.assertEqual([('github.com/netcracker/lib/v2', {'lts/1.0': 'v2.3.1'}, None),
-                          ('github.com/netcracker/lib/v3', {}, lts.NOT_PUBLISHED)], modules)
+        self.assertEqual([('github.com/netcracker/lib/v2', {'lts/1.0': 'v2.3.1'}, None, {}, None),
+                          ('github.com/netcracker/lib/v3', {}, lts.NOT_PUBLISHED, {}, None)], modules)
         self.assertEqual([], lts._errors)
 
 
@@ -331,6 +331,190 @@ class GenerateHtmlTest(unittest.TestCase):
             html = output.read_text(encoding='utf-8')
         self.assertIn('<td class="ver unknown"><span>unknown</span></td>', html)
         self.assertIn('<td class="ver conflict" title="7.0.10: a\n7.0.9: b"><span>7.0.10</span></td>', html)
+
+    def test_unreleased_cells_render_inline_badge_tooltip_and_compare_link(self):
+        java = {
+            'branches': ['lts/26.4'], 'modules': ['core-a'], 'artifacts': {'core-a': ['org.qubership:core-a']},
+            'versions': {'lts/26.4': {'core-a': '1.0.3'}},
+            'main_versions': {'core-a': '1.0.4-SNAPSHOT'},
+            'branch_artifacts': {'lts/26.4': {'core-a': {'org.qubership:core-a'}}},
+            'main_artifacts': {'core-a': {'org.qubership:core-a'}},
+            'unreleased': {'lts/26.4': {'core-a': {
+                'count': 1, 'tooltip': '1 unreleased commit since core-a-1.0.3:\nabc1234 fix: bug',
+                'compare_url': 'https://github.com/Netcracker/libs/compare/core-a-1.0.3...lts/26.4',
+            }}},
+            'main_unreleased': {},
+            'framework_rows': [], 'frameworks': {}, 'main_frameworks': {}, 'export_prefix': 'java_libs_',
+        }
+        go = {
+            'branches': ['lts/26.4'], 'repos': ['svc'], 'repo_modules': {'svc': ['github.com/netcracker/svc']},
+            'versions': {'lts/26.4': {'github.com/netcracker/svc': 'v2.1.0'}},
+            'main_versions': {'github.com/netcracker/svc': 'v2.2.0'},
+            'unreleased': {},
+            'main_unreleased': {'github.com/netcracker/svc': {
+                'count': 2, 'tooltip': '2 unreleased commits since v2.2.0:\n1111111 fix: one\n2222222 fix: two',
+                'compare_url': 'https://github.com/Netcracker/svc/compare/v2.2.0...main',
+            }},
+            'export_prefix': 'go_services_',
+        }
+        with tempfile.TemporaryDirectory() as out:
+            output = Path(out) / 'index.html'
+            lts.generate_html(java, None, None, go, output)
+            html = output.read_text(encoding='utf-8')
+        self.assertIn(
+            '<td class="ver unreleased" title="1 unreleased commit since core-a-1.0.3:\nabc1234 fix: bug">'
+            '<span>1.0.3</span><a class="unrel" '
+            'href="https://github.com/Netcracker/libs/compare/core-a-1.0.3...lts/26.4" '
+            'target="_blank" rel="noopener">+1</a></td>',
+            html,
+        )
+        self.assertIn(
+            '<td class="ver snap unreleased" '
+            'title="2 unreleased commits since v2.2.0:\n1111111 fix: one\n2222222 fix: two">'
+            '<span>v2.2.0</span><a class="unrel" '
+            'href="https://github.com/Netcracker/svc/compare/v2.2.0...main" '
+            'target="_blank" rel="noopener">+2</a></td>',
+            html,
+        )
+
+
+class NonRuntimePathTest(unittest.TestCase):
+    def test_ci_docs_and_metadata_paths_are_non_runtime(self):
+        for path in (
+            '.github/workflows/ci.yaml',
+            'docs/guide.png',
+            'core-utils/doc/diagram.svg',
+            'README.md',
+            'core-utils/CHANGELOG.md',
+            'renovate.json',
+            '.gitignore',
+            '.qubership/settings.yaml',
+            'LICENSE',
+            '.markdownlint.json',
+        ):
+            self.assertTrue(lts.is_non_runtime_path(path), f'expected non-runtime: {path}')
+
+    def test_code_build_and_test_paths_are_runtime(self):
+        for path in (
+            'core-utils/src/main/java/TlsUtils.java',
+            'core-utils/pom.xml',
+            'go.mod',
+            'Dockerfile',
+            'helm/templates/deployment.yaml',
+            'pkg/handler_test.go',
+            'src/main/resources/banner.txt',
+        ):
+            self.assertFalse(lts.is_non_runtime_path(path), f'expected runtime: {path}')
+
+
+class SummarizeUnreleasedTest(unittest.TestCase):
+    def test_empty_commits_return_none(self):
+        self.assertIsNone(lts.summarize_unreleased([], 'v1.0.0', 'Netcracker/repo', 'main'))
+
+    def test_tooltip_truncates_long_commit_lists_and_shortens_sha_baselines(self):
+        commits = [(f'{i:07x}', f'fix: change {i}') for i in range(25)]
+        sha = 'a' * 40
+        summary = lts.summarize_unreleased(commits, sha, 'Netcracker/repo', 'lts/26.4')
+        self.assertEqual(25, summary['count'])
+        self.assertTrue(summary['tooltip'].startswith('25 unreleased commits since aaaaaaa:\n'))
+        self.assertTrue(summary['tooltip'].endswith('\n... and 5 more'))
+        self.assertEqual(f'https://github.com/Netcracker/repo/compare/{sha}...lts/26.4', summary['compare_url'])
+
+
+class JavaUnreleasedTest(LtsTestCase):
+    def test_monorepo_detects_runtime_commits_and_ignores_bookkeeping_and_docs(self):
+        with tempfile.TemporaryDirectory() as root:
+            origin = new_origin(root, 'libs')
+            commit(origin, {
+                'core-a/pom.xml': pom('core-a-parent', '1.0.3'),
+                'core-b/pom.xml': pom('core-b', '2.0.0'),
+            }, message='[maven-release-plugin] prepare release core-a-parent-1.0.3')
+            git(origin, 'tag', 'core-a-parent-1.0.3')
+            git(origin, 'tag', 'core-b-2.0.0')
+            commit(origin, {
+                'core-a/pom.xml': pom('core-a-parent', '1.0.4-SNAPSHOT'),
+                'core-b/pom.xml': pom('core-b', '2.0.1-SNAPSHOT'),
+            }, message='[maven-release-plugin] prepare for next development iteration')
+            commit(origin, {
+                'core-a/pom.xml': pom('core-a-parent', '1.0.4-SNAPSHOT', body='<!-- snapshot -->'),
+            }, message='switch inter-module deps to SNAPSHOT after release')
+            git(origin, 'branch', 'lts/26.4')
+            commit(origin, {'core-a/README.md': 'docs\n'}, message='docs: update readme')
+            commit(origin, {'.github/workflows/ci.yaml': 'name: ci\n'}, message='chore(deps): update actions')
+            commit(origin, {'core-a/src/Main.java': 'class Main {}\n'}, message='fix: bug in core-a')
+
+            repo = clone(origin, root)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                data = lts._collect_java_from_clones('Java Libs', ['Netcracker/libs'], [('Netcracker/libs', repo)])
+
+        self.assertEqual({}, data['unreleased']['lts/26.4'])
+        self.assertNotIn('core-b', data['main_unreleased'])
+        self.assertEqual(1, data['main_unreleased']['core-a']['count'])
+        self.assertIn('fix: bug in core-a', data['main_unreleased']['core-a']['tooltip'])
+        self.assertNotIn('docs: update readme', data['main_unreleased']['core-a']['tooltip'])
+        self.assertEqual(
+            'https://github.com/Netcracker/libs/compare/core-a-parent-1.0.3...main',
+            data['main_unreleased']['core-a']['compare_url'],
+        )
+
+    def test_single_product_java_service_detects_unreleased_commits_after_tag(self):
+        with tempfile.TemporaryDirectory() as root:
+            origin = new_origin(root, 'svc')
+            commit(origin, {'pom.xml': pom('svc', '4.2.8')}, message='[maven-release-plugin] prepare release 4.2.8')
+            git(origin, 'tag', '4.2.8')
+            commit(origin, {'pom.xml': pom('svc', '4.2.9-SNAPSHOT')},
+                   message='[maven-release-plugin] prepare for next development iteration')
+            git(origin, 'branch', 'lts/26.4')
+            commit(origin, {'src/App.java': 'class App {}\n'}, message='fix: handle null')
+
+            repo = clone(origin, root)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                data = lts._collect_java_from_clones('Java Services', ['Netcracker/svc'], [('Netcracker/svc', repo)])
+
+        self.assertEqual({}, data['unreleased']['lts/26.4'])
+        self.assertEqual(1, data['main_unreleased']['svc']['count'])
+        self.assertIn('fix: handle null', data['main_unreleased']['svc']['tooltip'])
+        self.assertEqual('https://github.com/Netcracker/svc/compare/4.2.8...main',
+                         data['main_unreleased']['svc']['compare_url'])
+
+
+class GoUnreleasedTest(unittest.TestCase):
+    def setUp(self):
+        lts._errors.clear()
+
+    def test_go_unreleased_scopes_to_module_subdir_and_ignores_ci_commits(self):
+        with tempfile.TemporaryDirectory() as root:
+            origin = new_origin(root, 'go-svc')
+            commit(origin, {
+                'go.mod': 'module github.com/netcracker/go-svc\n',
+                'sub/go.mod': 'module github.com/netcracker/go-svc/sub\n',
+            }, message='init')
+            git(origin, 'tag', 'v2.1.0')
+            git(origin, 'tag', 'sub/v2.1.0')
+            git(origin, 'checkout', '-q', '-b', 'lts/26.4')
+            commit(origin, {'.github/workflows/ci.yaml': 'name: ci\n'}, message='chore(deps): update actions')
+            commit(origin, {'sub/main.go': 'package main\n'}, message='fix: sub bug')
+            git(origin, 'checkout', '-q', 'main')
+            commit(origin, {'main.go': 'package main\n'}, message='fix: root bug')
+
+            with tempfile.TemporaryDirectory() as tmpdir, \
+                    mock.patch.object(lts, '_clone_repo', side_effect=lambda org_repo, token, d: clone(origin, d)):
+                entries = lts._collect_one_go_repo('Go Services', 'Netcracker/go-svc', '', tmpdir)
+
+        by_mod = {mod: (b_unrel, m_unrel) for mod, _, _, b_unrel, m_unrel in entries}
+        root_lts, root_main = by_mod['github.com/netcracker/go-svc']
+        sub_lts, sub_main = by_mod['github.com/netcracker/go-svc/sub']
+
+        self.assertEqual({}, root_lts)
+        self.assertEqual(1, root_main['count'])
+        self.assertIn('fix: root bug', root_main['tooltip'])
+        self.assertEqual('https://github.com/Netcracker/go-svc/compare/v2.1.0...main', root_main['compare_url'])
+
+        self.assertEqual(1, sub_lts['lts/26.4']['count'])
+        self.assertIn('fix: sub bug', sub_lts['lts/26.4']['tooltip'])
+        self.assertEqual('https://github.com/Netcracker/go-svc/compare/sub/v2.1.0...lts/26.4',
+                         sub_lts['lts/26.4']['compare_url'])
+        self.assertIsNone(sub_main)
 
 
 if __name__ == '__main__':

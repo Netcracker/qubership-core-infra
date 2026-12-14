@@ -61,6 +61,22 @@ The value `not published yet` appears only for Go modules and is described below
 
 The Java Libs table opens with the **Frameworks** rows, described in [Framework versions](#framework-versions).
 
+## Unreleased commits
+
+To help spot release-line drift (for example, a bugfix PR merged to an LTS branch or `main` that has not been released
+yet), a cell with unreleased runtime commits is highlighted in orange and shows an inline `+N` badge next to the
+version.
+
+- Hovering over the cell lists the unreleased commit subjects since the latest release tag (up to 20 commits).
+- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch.
+
+Commits that only touch non-runtime files — CI workflows (`.github/`, `.gitlab/`, `.circleci/`), documentation (`docs/`,
+`doc/`, `*.md`, `*.rst`, `*.adoc`), editor/linter configs, `renovate.json`, `.qubership/`, or `LICENSE`/`NOTICE` — are
+ignored. Automated Maven release bookkeeping commits (`[maven-release-plugin] prepare for next development iteration`
+and `switch inter-module deps to SNAPSHOT after release`) are also ignored.
+
+The exported `.txt` version list files are unchanged and do not include unreleased counts.
+
 ## Which version is shown
 
 ### Java

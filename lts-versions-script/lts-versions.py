@@ -53,6 +53,29 @@ SPRING_BOOT_BOM_URL = ('https://repo1.maven.org/maven2/org/springframework/boot/
 SPRING_BOOT_BOM_ATTEMPTS = 3
 SPRING_BOOT_BOM_RETRY_DELAY = 5
 
+_NON_RUNTIME_DIRS = frozenset({
+    '.github', '.gitlab', '.circleci', '.vscode', '.idea', '.qubership', 'docs', 'doc',
+})
+_NON_RUNTIME_EXTENSIONS = ('.md', '.mdx', '.rst', '.adoc')
+_NON_RUNTIME_FILES = frozenset({
+    '.gitignore', '.gitattributes', '.editorconfig', '.dockerignore',
+    '.travis.yml', 'jenkinsfile', 'renovate.json', 'renovate.json5',
+    '.renovaterc', '.renovaterc.json', 'codeowners', 'license', 'notice',
+    'sonar-project.properties', 'codecov.yml', '.codecov.yml',
+})
+_NON_RUNTIME_PREFIXES = (
+    'license.', 'notice.', '.markdownlint', '.yamllint',
+    '.pre-commit-config', '.golangci', '.checkstyle', '.sonar',
+)
+_RELEASE_BOOKKEEPING_PREFIXES = (
+    '[maven-release-plugin] prepare for next development iteration',
+    '[maven-release-plugin] prepare release ',
+    'switch inter-module deps to SNAPSHOT after release',
+)
+_SEMVER_TAG_RE = re.compile(r'^v?\d+\.\d+')
+_SHA_RE = re.compile(r'^[0-9a-f]{40}$')
+_MAX_UNRELEASED_TOOLTIP_COMMITS = 20
+
 _errors = []
 
 
@@ -101,6 +124,109 @@ def read_repos_file(path):
         line.strip() for line in Path(path).read_text(encoding='utf-8').splitlines()
         if line.strip() and not line.strip().startswith('#')
     ]
+
+
+def is_non_runtime_path(path):
+    """Return True when path is CI, documentation, or repository metadata."""
+    clean = path.removeprefix('./')
+    parts = clean.split('/')
+    if any(part.lower() in _NON_RUNTIME_DIRS for part in parts[:-1]):
+        return True
+    name = parts[-1].lower()
+    if name in _NON_RUNTIME_FILES:
+        return True
+    if name.endswith(_NON_RUNTIME_EXTENSIONS):
+        return True
+    return name.startswith(_NON_RUNTIME_PREFIXES)
+
+
+def is_release_bookkeeping(subject):
+    """Return True for automated post-release version-bump commits."""
+    return subject.startswith(_RELEASE_BOOKKEEPING_PREFIXES)
+
+
+def _merged_tags(repo, ref):
+    return [t.strip() for t in git_text(repo, 'tag', '--merged', ref, '--sort=-version:refname').splitlines()
+            if t.strip()]
+
+
+def _latest_java_release_baseline(repo, ref, merged_tags, artifact_id=None, subdir=''):
+    """Return the latest release tag (or prepare-release commit SHA) reachable from ref."""
+    if subdir:
+        if artifact_id:
+            prefix = f'{artifact_id}-'
+            for tag in merged_tags:
+                if tag.startswith(prefix) and tag[len(prefix):len(prefix) + 1].isdigit():
+                    return tag
+        pom_path = f'{subdir}/pom.xml'
+    else:
+        for tag in merged_tags:
+            if _SEMVER_TAG_RE.match(tag):
+                return tag
+        if artifact_id:
+            prefix = f'{artifact_id}-'
+            for tag in merged_tags:
+                if tag.startswith(prefix) and tag[len(prefix):len(prefix) + 1].isdigit():
+                    return tag
+        pom_path = 'pom.xml'
+
+    sha = git_text(
+        repo, 'log', '-n', '1', '--format=%H',
+        '--grep=^\\[maven-release-plugin\\] prepare release ',
+        ref, '--', pom_path,
+    ).strip()
+    return sha or None
+
+
+def unreleased_commits(repo, baseline, ref, subdir='', exclude_subdirs=()):
+    """Return [(short_sha, subject), ...] of runtime commits in baseline..ref."""
+    if not baseline:
+        return []
+    args = [
+        '-c', 'core.quotepath=false',
+        'log', '--no-merges', '--format=%x1e%h%x1f%s', '--name-only',
+        f'{baseline}..{ref}',
+    ]
+    if subdir:
+        args.extend(['--', subdir])
+    output = git_text(repo, *args)
+    commits = []
+    for record in output.split('\x1e'):
+        record = record.strip('\r\n')
+        if not record:
+            continue
+        lines = record.splitlines()
+        if '\x1f' not in lines[0]:
+            continue
+        sha, subject = lines[0].split('\x1f', 1)
+        if is_release_bookkeeping(subject):
+            continue
+        files = [line.strip() for line in lines[1:] if line.strip()]
+        if exclude_subdirs:
+            files = [f for f in files if not any(f.startswith(ex + '/') for ex in exclude_subdirs)]
+        if any(not is_non_runtime_path(f) for f in files):
+            commits.append((sha, subject))
+    return commits
+
+
+def summarize_unreleased(commits, baseline, org_repo='', branch=''):
+    """Build template metadata for a cell with unreleased commits, or None when clean."""
+    if not commits:
+        return None
+    label = baseline[:7] if _SHA_RE.match(baseline) else baseline
+    noun = 'commit' if len(commits) == 1 else 'commits'
+    lines = [f'{len(commits)} unreleased {noun} since {label}:']
+    for sha, subject in commits[:_MAX_UNRELEASED_TOOLTIP_COMMITS]:
+        lines.append(f'{sha} {subject}')
+    remaining = len(commits) - _MAX_UNRELEASED_TOOLTIP_COMMITS
+    if remaining > 0:
+        lines.append(f'... and {remaining} more')
+    compare_url = None
+    if org_repo and branch:
+        base_ref = urllib.parse.quote(baseline, safe='/')
+        head_ref = urllib.parse.quote(branch, safe='/')
+        compare_url = f'https://github.com/{org_repo}/compare/{base_ref}...{head_ref}'
+    return {'count': len(commits), 'tooltip': '\n'.join(lines), 'compare_url': compare_url}
 
 
 # ── Java ─────────────────────────────────────────────────────────────────────
@@ -282,14 +408,14 @@ def is_monorepo(repo, ref, all_paths):
     return False
 
 
-def collect_java_branch(repo, branch, raw_version=False):
+def collect_java_branch(repo, branch, raw_version=False, org_repo=''):
     ref = get_ref(repo, branch)
     all_paths = git_text(repo, 'ls-tree', '-r', '--name-only', ref).splitlines()
     problems = []
     if is_monorepo(repo, ref, all_paths):
-        data = _collect_monorepo(repo, ref, all_paths, raw_version, problems)
+        data = _collect_monorepo(repo, ref, all_paths, raw_version, problems, org_repo=org_repo, branch=branch)
     else:
-        data = _collect_product(repo, ref, all_paths, raw_version, problems)
+        data = _collect_product(repo, ref, all_paths, raw_version, problems, org_repo=org_repo, branch=branch)
     return data, problems
 
 
@@ -332,13 +458,14 @@ def _module_frameworks(poms, problems):
     return frameworks
 
 
-def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
+def _collect_monorepo(repo, ref, all_paths, raw_version, problems, org_repo='', branch=''):
     pom_paths = [p for p in all_paths if p.endswith('pom.xml') and '/' in p]
     if not pom_paths:
         return {}
     archive = git_bytes(repo, 'archive', ref, *pom_paths)
     data = {}
     root_versions = {}
+    root_artifact_ids = {}
     reported_roots = set()
     module_poms = defaultdict(list)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
@@ -365,14 +492,20 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems):
             data[module]['artifacts'].add(artifact)
             if len(parts) == 2:
                 root_versions[module] = extract_field(content, 'version')
+                root_artifact_ids[module] = extract_field(content, 'artifactId')
+    merged_tags = _merged_tags(repo, ref)
     for module, d in data.items():
         d['version'] = _module_version(module, root_versions.get(module), module in reported_roots,
                                        raw_version, problems)
         d['frameworks'] = _module_frameworks(module_poms[module], problems)
+        baseline = _latest_java_release_baseline(
+            repo, ref, merged_tags, artifact_id=root_artifact_ids.get(module), subdir=module)
+        commits = unreleased_commits(repo, baseline, ref, subdir=module)
+        d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch)
     return data
 
 
-def _collect_product(repo, ref, all_paths, raw_version, problems):
+def _collect_product(repo, ref, all_paths, raw_version, problems, org_repo='', branch=''):
     pom_paths = [p for p in all_paths if p == 'pom.xml' or
                  (p.endswith('pom.xml') and p.count('/') == 1)]
     if not pom_paths:
@@ -380,6 +513,7 @@ def _collect_product(repo, ref, all_paths, raw_version, problems):
     archive = git_bytes(repo, 'archive', ref, *pom_paths)
     module_name = Path(repo).name
     root_version = None
+    root_artifact_id = None
     root_pom_reported = False
     artifacts = set()
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
@@ -395,8 +529,13 @@ def _collect_product(repo, ref, all_paths, raw_version, problems):
             artifacts.add(artifact)
             if member.name == 'pom.xml':
                 root_version = extract_field(content, 'version')
+                root_artifact_id = extract_field(content, 'artifactId')
     version = _module_version(module_name, root_version, root_pom_reported, raw_version, problems)
-    return {module_name: {'version': version, 'artifacts': artifacts, 'frameworks': {}}}
+    merged_tags = _merged_tags(repo, ref)
+    baseline = _latest_java_release_baseline(repo, ref, merged_tags, artifact_id=root_artifact_id)
+    commits = unreleased_commits(repo, baseline, ref)
+    unreleased = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch)
+    return {module_name: {'version': version, 'artifacts': artifacts, 'frameworks': {}, 'unreleased': unreleased}}
 
 
 def _clone_java_repos(tab, org_repos, token, tmpdir):
@@ -428,7 +567,7 @@ def collect_java(tab, repos_file, token):
 
 def _collect_java_branch_or_record(tab, org_repo, repo, branch, raw_version=False):
     try:
-        data, problems = collect_java_branch(repo, branch, raw_version=raw_version)
+        data, problems = collect_java_branch(repo, branch, raw_version=raw_version, org_repo=org_repo)
     except RuntimeError:
         return {}
     except subprocess.CalledProcessError:
@@ -467,6 +606,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
     all_artifacts = defaultdict(set)
     versions = {}
     branch_artifacts = {}
+    unreleased = {}
     frameworks = {}
     for branch in branches:
         branch_data = {}
@@ -474,6 +614,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
             branch_data.update(_collect_java_branch_or_record(tab, org_repo, repo, branch))
         versions[branch] = {m: d['version'] for m, d in branch_data.items()}
         branch_artifacts[branch] = {m: d['artifacts'] for m, d in branch_data.items()}
+        unreleased[branch] = {m: d['unreleased'] for m, d in branch_data.items() if d.get('unreleased')}
         frameworks[branch] = summarize_frameworks(*with_derived_spring_framework(tab, branch_data))
         for module, d in branch_data.items():
             all_artifacts[module].update(d['artifacts'])
@@ -484,6 +625,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
         main_data.update(_collect_java_branch_or_record(tab, org_repo, repo, 'main', raw_version=True))
     main_versions = {m: d['version'] for m, d in main_data.items()}
     main_artifacts = {m: d['artifacts'] for m, d in main_data.items()}
+    main_unreleased = {m: d['unreleased'] for m, d in main_data.items() if d.get('unreleased')}
     main_frameworks = summarize_frameworks(*with_derived_spring_framework(tab, main_data))
     for module, d in main_data.items():
         all_artifacts[module].update(d['artifacts'])
@@ -496,6 +638,7 @@ def _collect_java_from_clones(tab, org_repos, repos):
     return dict(branches=branches, modules=modules, artifacts=artifacts,
                 versions=versions, main_versions=main_versions,
                 branch_artifacts=branch_artifacts, main_artifacts=main_artifacts,
+                unreleased=unreleased, main_unreleased=main_unreleased,
                 frameworks=frameworks, main_frameworks=main_frameworks, framework_rows=framework_rows)
 
 
@@ -559,8 +702,8 @@ def _latest_semver_tag(repo, ref, subdir='', major=None):
 
 
 def _collect_one_go_repo(tab, org_repo, token, tmpdir):
-    """Return list of (module_path, branch_versions, main_version) for each module path declared by a go.mod on any LTS
-    branch or on the main ref."""
+    """Return list of (module_path, branch_versions, main_version, branch_unreleased, main_unreleased) for each module
+    path declared by a go.mod on any LTS branch or on the main ref."""
     try:
         repo = _clone_repo(org_repo, token, tmpdir)
     except subprocess.CalledProcessError as e:
@@ -581,21 +724,37 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
         modules = {}
         read_failed = False
         for branch, ref in refs:
+            branch_name = branch or ref.removeprefix('origin/')
             try:
-                found = [
-                    (subdir, module_path, _latest_semver_tag(repo, ref, subdir=subdir,
-                                                             major=_module_major(module_path)))
-                    for subdir, module_path in _find_go_modules(repo, ref)
-                ]
+                go_modules = _find_go_modules(repo, ref)
+                all_subdirs = [s for s, _ in go_modules if s]
+                found = []
+                for subdir, module_path in go_modules:
+                    tag = _latest_semver_tag(repo, ref, subdir=subdir, major=_module_major(module_path))
+                    unrel = None
+                    if tag:
+                        full_tag = f'{subdir}/{tag}' if subdir else tag
+                        exclude = tuple(
+                            s for s in all_subdirs
+                            if s != subdir and (not subdir or s.startswith(subdir + '/'))
+                        )
+                        commits = unreleased_commits(repo, full_tag, ref, subdir=subdir, exclude_subdirs=exclude)
+                        unrel = summarize_unreleased(commits, full_tag, org_repo=org_repo, branch=branch_name)
+                    found.append((subdir, module_path, tag, unrel))
             except subprocess.CalledProcessError:
-                branch_name = branch or ref.removeprefix('origin/')
                 print(f'  WARNING: failed to read branch {branch_name} of {org_repo}', file=sys.stderr)
                 record_error(tab, f'{org_repo}: failed to read branch {branch_name}')
                 read_failed = True
                 continue
-            for subdir, module_path, tag in found:
+            for subdir, module_path, tag, unrel in found:
                 module = modules.setdefault(
-                    module_path, {'subdir': subdir, 'branch_versions': {}, 'main_version': None})
+                    module_path, {
+                        'subdir': subdir,
+                        'branch_versions': {},
+                        'main_version': None,
+                        'branch_unreleased': {},
+                        'main_unreleased': None,
+                    })
                 major = _module_major(module_path)
                 if not tag:
                     if major is None:
@@ -603,8 +762,12 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
                     tag = NOT_PUBLISHED
                 if branch is None:
                     module['main_version'] = tag
+                    if unrel:
+                        module['main_unreleased'] = unrel
                 else:
                     module['branch_versions'][branch] = tag
+                    if unrel:
+                        module['branch_unreleased'][branch] = unrel
 
         if not modules and not read_failed:
             record_error(tab, f'{org_repo}: no go.mod found')
@@ -615,7 +778,8 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
             return go_mod_path.count('/'), go_mod_path, module_path
 
         return [
-            (module_path, module['branch_versions'], module['main_version'])
+            (module_path, module['branch_versions'], module['main_version'],
+             module['branch_unreleased'], module['main_unreleased'])
             for module_path, module in sorted(modules.items(), key=order)
         ]
     except Exception as e:
@@ -656,7 +820,7 @@ def collect_go(tab, repos_file, token):
     for org_repo in org_repos:
         repo_name = org_repo.split('/')[-1]
         if repo_name in raw:
-            for _, bv, _ in raw[repo_name]:
+            for _, bv, _, _, _ in raw[repo_name]:
                 all_branches.update(b for b, v in bv.items() if v != NOT_PUBLISHED)
 
     file_order      = {r.split('/')[-1]: i for i, r in enumerate(org_repos)}
@@ -667,19 +831,26 @@ def collect_go(tab, repos_file, token):
     if not repos_sorted:
         return None
 
-    repo_modules  = {r: [mod for mod, _, _ in raw[r]] for r in repos_sorted}
-    versions      = defaultdict(dict)
-    main_versions = {}
+    repo_modules    = {r: [mod for mod, _, _, _, _ in raw[r]] for r in repos_sorted}
+    versions        = defaultdict(dict)
+    main_versions   = {}
+    unreleased      = defaultdict(dict)
+    main_unreleased = {}
     for repo_name in repos_sorted:
-        for mod_path, branch_versions, main_version in raw[repo_name]:
+        for mod_path, branch_versions, main_version, branch_unrel, main_unrel in raw[repo_name]:
             for branch, ver in branch_versions.items():
                 versions[branch][mod_path] = ver
             if main_version:
                 main_versions[mod_path] = main_version
+            for branch, info in branch_unrel.items():
+                unreleased[branch][mod_path] = info
+            if main_unrel:
+                main_unreleased[mod_path] = main_unrel
 
     return dict(branches=branches_sorted, repos=repos_sorted,
                 repo_modules=repo_modules, versions=dict(versions),
-                main_versions=main_versions)
+                main_versions=main_versions, unreleased=dict(unreleased),
+                main_unreleased=main_unreleased)
 
 
 # ── Export files ─────────────────────────────────────────────────────────────
