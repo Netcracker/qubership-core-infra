@@ -188,6 +188,22 @@ route (item 4 in Part 2), and `c.Path()` returns the processed path: for the req
 service. To pass on the path as the client sent it, use `string(c.Request().URI().PathOriginal())` instead of
 `c.Path()`.
 
+### Step 8. Skip refused requests in middleware with side effects
+
+Fiber v3 runs the middleware registered with `app.Use` or on a route group also for a request that the server refuses
+before it selects a route (item 5 in Part 2). The body of such a request was never read, so a middleware with a side
+effect, such as one that proxies the request or writes data, has to skip it. Such a request already has an error status
+when the middleware starts:
+
+```go
+app.Use(func(c fiber.Ctx) error {
+    if c.Response().StatusCode() >= fiber.StatusBadRequest {
+        return c.Next()
+    }
+    ...
+})
+```
+
 ## Part 2. Behavior changes
 
 Items 1–6 apply to any service on fiber-server-utils v3, including the cloud core services: control-plane,
@@ -220,9 +236,7 @@ does not apply to rate-limiter, which answers a request to an unknown path itsel
    - Fiber v3 runs the middleware registered with `app.Use` or on a route group for such requests too, but no route
      handler. If a middleware of the service returns an error for such a request, Fiber writes the line
      `serverErrorHandler: middleware traversal failed` to its log.
-   - A middleware with a side effect, such as one that proxies the request or writes data, has to skip such a request:
-     its body was never read. The request has an error status of 400 or above when the middleware starts, while any
-     other request has 200.
+   - A middleware with a side effect has to skip such a request: its body was never read (step 8 in Part 1).
 6. **A request with a query string to a disabled deprecated API**
 
    fiber-server-utils disables deprecated endpoints if the application is created with
