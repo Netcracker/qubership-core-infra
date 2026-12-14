@@ -63,4 +63,5 @@ Build and run relevant tests after the changes.
 
 Report changes with their sources or evidence, verification results, unresolved cases, and remaining actions for
 the user. For dependencies kept above the target LTS, list current and target versions and whether compatibility
-was verified. Mark the migration as partial while unresolved cases or unverified deviations remain.
+was verified. List every release note in the range as applied or skipped, with the reason for each skip. Mark the
+migration as partial while unresolved cases or unverified deviations remain.
