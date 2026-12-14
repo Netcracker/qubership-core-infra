@@ -11,8 +11,8 @@ services already use it.
 
 ## Part 1. Moving to fiber-server-utils v3
 
-fiber-server-utils v3 requires Go 1.26.5 or later and Fiber v3.7.0. The examples below import the packages under these
-names:
+fiber-server-utils v3 requires Go 1.26.5 or later and Fiber v3.7.0 or later. The examples below import the packages
+under these names:
 
 | Name in the examples | Import | What the examples use from it |
 | --- | --- | --- |
