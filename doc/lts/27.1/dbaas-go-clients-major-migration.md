@@ -12,15 +12,25 @@ driver client keep the same names and the same roles.
 
 Each of these three clients requires Go 1.26.5 or later.
 
-Move only the clients the service uses. After `go mod tidy`, this command lists the old modules that are still in the
-build, transitive ones included:
+Move only the clients the service uses. Take the released version with `go get`, then update every import, including
+subpackages such as `/model`, then run `go mod tidy`. A missed `/model` import keeps the old major in `go.mod` and
+makes `DbParams` a different type. Editing the major path in `go.mod` by hand leaves a version `go mod tidy` cannot
+resolve.
+
+```bash
+go get github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4@v4.0.0
+go get github.com/netcracker/qubership-core-lib-go-dbaas-mongo-client/v4@v4.0.0
+go get github.com/netcracker/qubership-core-lib-go-dbaas-opensearch-client/v6@v6.0.0
+```
+
+After `go mod tidy`, this command lists the old modules that are still in the build, transitive ones included:
 
 ```bash
 go list -m all | grep -E 'dbaas-cassandra-client/v3|gocql/gocql |dbaas-mongo-client/v3|mongo-driver |dbaas-opensearch-client/v5|opensearch-go/v4'
 ```
 
-A module in that output can come from a dependency that has not moved yet. The two driver majors are different Go
-modules, so a value from the old driver does not assign to the new one.
+`go mod why -m <module>` shows which dependency still requires a module from that list. Both majors can stay in
+`go.mod` together. A value from the old driver does not assign to the new one.
 
 ## Cassandra
 
@@ -29,13 +39,14 @@ Replace the module paths in `go.mod` and in every import:
 | Previous | This release |
 | --- | --- |
 | `github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v3` | `github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4` |
+| `.../v3/model` | `.../v4/model` |
 | `github.com/gocql/gocql` | `github.com/apache/cassandra-gocql-driver/v2` |
 
 The package name stays `gocql`. `GetCassandraClient` takes `...*gocql.ClusterConfig` from driver v2, and `GetSession`
 returns `*gocql.Session` from driver v2. The call itself stays the same:
 
 ```go
-import "github.com/apache/cassandra-gocql-driver/v2"
+import gocql "github.com/apache/cassandra-gocql-driver/v2"
 
 config := gocql.NewCluster()
 config.ConnectTimeout = time.Second
@@ -58,20 +69,25 @@ session, err := cassandraClient.GetSession(ctx)
 - `com.scylladb.auth.TransitionalAuthenticator`
 - `com.instaclustr.cassandra.auth.InstaclustrPasswordAuthenticator`
 
-Driver v2 would send the DBaaS password to any server authenticator when that list is empty. A list passed in the
-caller's `ClusterConfig` is replaced on `GetSession`. 
+Driver v2 would send the DBaaS password to any server authenticator when that list is empty. `GetSession` replaces
+`ClusterConfig.Authenticator` with this list. A server authenticator outside it fails the connection, and the caller's
+`ClusterConfig` cannot override that.
+
 The driver's own list of breaking changes is
 [Upgrading from v1.x to v2.x](https://github.com/apache/cassandra-gocql-driver/blob/v2.2.0/UPGRADE_GUIDE.md).
 
 ## MongoDB
 
 Replace the module paths in `go.mod` and in every import. Import `mongo`, `mongo/options`, and `bson` from
-`go.mongodb.org/mongo-driver/v2`.
+`go.mongodb.org/mongo-driver/v2`. `bson/primitive` is gone: `ObjectID` and the other primitive types are in
+`go.mongodb.org/mongo-driver/v2/bson`.
 
 | Previous | This release |
 | --- | --- |
 | `github.com/netcracker/qubership-core-lib-go-dbaas-mongo-client/v3` | `github.com/netcracker/qubership-core-lib-go-dbaas-mongo-client/v4` |
+| `.../v3/model` | `.../v4/model` |
 | `go.mongodb.org/mongo-driver` | `go.mongodb.org/mongo-driver/v2` |
+| `go.mongodb.org/mongo-driver/bson/primitive` | `go.mongodb.org/mongo-driver/v2/bson` |
 
 `GetMongoDbClient` takes `...*options.ClientOptions` from driver v2, and `GetMongoDatabase` returns `*mongo.Database`
 from driver v2.
@@ -90,11 +106,12 @@ db, err := client.GetMongoDatabase(ctx)
 
 Driver v2 needs MongoDB Server 4.4 or later. A server older than 4.4 is refused. Driver v1 allowed 4.2.
 
-A failed ping refreshes the password when the error chain contains `*auth.Error`, including one wrapped in
-`mongo.CommandError` with a code other than 18, and when the command code is 18. Any other ping error leaves the
-cached password in place.
+A failed ping refreshes the password only on an authentication error: command code 18, or an auth error wrapped in
+`mongo.CommandError` with another code. Any other ping error leaves the cached password in place.
 
-Driver v2 ignores `socketTimeoutMS` in a connection URI. Use `timeoutMS` or a context deadline. 
+Driver v2 ignores `socketTimeoutMS` in a connection URI and no longer has `SetSocketTimeout`. Use `timeoutMS`,
+`options.Client().SetTimeout`, or a context deadline.
+
 The driver's own list of breaking changes is
 [Migrating from 1.x to 2.0](https://github.com/mongodb/mongo-go-driver/blob/v2.10.1/docs/migration-2.0.md). The same
 notes are on [Upgrade Driver Versions](https://www.mongodb.com/docs/drivers/go/current/reference/upgrade/).
@@ -107,6 +124,7 @@ Replace the module paths in `go.mod` and in every import. Import `opensearch` an
 | Previous | This release |
 | --- | --- |
 | `github.com/netcracker/qubership-core-lib-go-dbaas-opensearch-client/v5` | `github.com/netcracker/qubership-core-lib-go-dbaas-opensearch-client/v6` |
+| `.../v5/model` | `.../v6/model` |
 | `github.com/opensearch-project/opensearch-go/v4` | `github.com/opensearch-project/opensearch-go/v5` |
 
 `GetOpensearchClient` takes `...*opensearch.Config` from driver v5, and `GetClient` returns `*opensearchapi.Client`
@@ -123,15 +141,19 @@ resp, err := osclient.Document.Get(ctx, req)
 ```
 
 When an operation has a typed body, a raw `io.Reader` moves from `Body` to `BodyReader`. `CreateReq`, `IndexReq`, and
-`BulkReq` keep a single raw `Body`.
+`BulkReq` keep a single raw `Body`. Optional `Params` fields are pointers (`*Params`). `opensearch.ToPointer` is
+removed; with Go 1.26 use `new(value)`. `osapilint rewrite -w ./...` from the driver repository applies most of these
+renames, and `osapilint vet -fix ./...` catches the ones the compiler does not.
 
 ### Behavior
 
 Node discovery is off unless the config enables it. Driver v5 would replace the DBaaS URL with advertised node
-addresses. A nil `DiscoverNodesOnStart` becomes false. A zero `DiscoverNodesInterval` becomes `-1`, which turns the
-periodic loop off. A caller who sets `DiscoverNodesOnStart` to true and a positive interval keeps discovery.
+addresses. A nil `DiscoverNodesOnStart` becomes false, and a zero `DiscoverNodesInterval` becomes `-1`, which turns
+the periodic loop off. The two fields are checked separately: `DiscoverNodesOnStart` set to true still discovers at
+startup, and a positive `DiscoverNodesInterval` still runs the periodic loop.
 
 `GetClient` closes the previous transport after a password refresh. Concurrent `GetClient` calls refresh a password
-once per cached database, including calls from different clients that share that cache. 
+once per cached database, including calls from different clients that share that cache.
+
 The driver's own list of breaking changes is
 [Migrating from v4 opensearchapi to v5](https://github.com/opensearch-project/opensearch-go/blob/v5.2.3/opensearchapi/UPGRADING_V4_TO_V5.md).
