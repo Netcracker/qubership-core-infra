@@ -133,8 +133,9 @@ server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: 
 - `fiber.NetworkTCP` means IPv4 and IPv6. Without `fiber.ListenConfig`, the server listens on IPv4 only, as on v2
   without `Network`. `server.StartServerOnAddress` takes the same argument.
 - If you only delete `Network` from `fiber.Config` to make the code compile, the service stops accepting IPv6.
-- Leave the TLS fields of `fiber.ListenConfig`, such as `CertFile` or `TLSConfig`, unset: `server.StartServer` panics at
-  startup if one is set. The server takes its TLS settings from `utils.GetTlsConfig()` of qubership-core-lib-go.
+- Leave the TLS fields of `fiber.ListenConfig`, such as `CertFile` or `TLSConfig`, unset: `server.StartServer` and
+  `server.StartServerOnAddress` panic at startup if one is set. The server takes its TLS settings from
+  `utils.GetTlsConfig()` of qubership-core-lib-go.
 
 ### Step 5. Keep the `Content-Type` header of JSON responses
 
@@ -236,7 +237,7 @@ does not apply to rate-limiter, which answers a request to an unknown path itsel
    - Fiber v3 runs the middleware registered with `app.Use` or on a route group for such requests too, but no route
      handler. If a middleware of the service returns an error for such a request, Fiber writes the line
      `serverErrorHandler: middleware traversal failed` to its log.
-   - A middleware with a side effect has to skip such a request: its body was never read (step 8 in Part 1).
+   - A middleware with a side effect has to skip such a request: its body was never read (Step 8 in Part 1).
 6. **A request with a query string to a disabled deprecated API**
 
    fiber-server-utils disables deprecated endpoints if the application is created with
