@@ -51,6 +51,8 @@ lists them; a module in its output can come from a dependency that has not moved
 go list -m all | grep -E 'gofiber/fiber/v2|gofiber/adaptor/v2|fiber-server-utils/v2'
 ```
 
+`go mod why -m <module>` shows which of your imports brings such a module in.
+
 ### Step 2. Replace `*fiber.Ctx` with `fiber.Ctx`
 
 In Fiber v2, a function that handles a request received the pointer `*fiber.Ctx`. In Fiber v3, `fiber.Ctx` is an
