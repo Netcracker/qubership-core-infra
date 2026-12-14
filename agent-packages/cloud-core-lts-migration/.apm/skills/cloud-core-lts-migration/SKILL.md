@@ -23,8 +23,8 @@ Take LTS membership and target versions only from these sources. Library tags, M
 - **Release notes** in [`doc/lts/<release>/`][notes] of `Netcracker/qubership-core-infra`, one page per breaking or
   large change.
 - **Framework upgrade guides** in [`doc/`][doc] of the same repository, including Quarkus and Spring upgrades. The
-  Spring Boot, Spring Framework, and Quarkus versions of each LTS are only on the report page, in its Frameworks
-  rows; the version lists do not include them.
+  Spring Boot, Spring Framework, and Quarkus versions of each LTS are only on the HTML page at the version lists'
+  URL, in its Frameworks rows; the version lists do not include them.
 
 [notes]: https://github.com/Netcracker/qubership-core-infra/tree/main/doc/lts
 [doc]: https://github.com/Netcracker/qubership-core-infra/tree/main/doc
