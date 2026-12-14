@@ -183,9 +183,10 @@ What to consider:
 ### Step 7. Check the code that uses the request path
 
 The Fiber v3 router resolves `..` and decodes `%`-encoded letters, digits, and `-._~` in the path before it selects a
-route (item 4 in part 2), and `c.Path()` returns
-the processed path: for the request `/api/v1/a/../items`, it returns `/api/v1/items`. Check the code if the service
-passes `c.Path()` on, for example proxies the request to another service.
+route (item 4 in Part 2), and `c.Path()` returns the processed path: for the request `/api/v1/a/../items`, it returns
+`/api/v1/items`. Check the code if the service passes `c.Path()` on, for example proxies the request to another
+service. To pass on the path as the client sent it, use `string(c.Request().URI().PathOriginal())` instead of
+`c.Path()`.
 
 ## Part 2. Behavior changes
 
