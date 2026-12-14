@@ -204,7 +204,7 @@ does not apply to rate-limiter, which answers a request to an unknown path itsel
      example during a method scan.
 3. **A request with the `QUERY` method**
    - v2: `400`, body `Invalid http method`.
-   - v3: handled like any other method.
+   - v3: handled like any other method, for example `405` with the `Allow` header on a path that has only `GET` routes.
 4. **A path with `..` segments or with `%`-encoded letters, digits, or `-._~`**, such as `GET /api/v1/a/../items` or
    `GET /api/v1/items/%61bc`
    - v2: the path is used as sent. `/api/v1/a/../items` matches no route and gets `404`.
