@@ -21,13 +21,13 @@ dependencies:
   - .cursor/rules/cloud-core-release-notes-authoring.mdc
   deployed_file_hashes:
     .agents/rules/cloud-core-release-notes-authoring.md: sha256:c5f6a2fad6946673b44db205ea7e802af8ac4f7dcef7c5eaaf27964f24d42248
-    .agents/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+    .agents/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:c68391960b09a0986fab4b4be4e02653fe0b2cb890de27b8d2d550f4c88cb960
     .claude/rules/cloud-core-release-notes-authoring.md: sha256:375abca6e74107b1b1c1b2f74278e451c4b57b217a930d8aea2855bc4e31aa5c
-    .claude/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+    .claude/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:c68391960b09a0986fab4b4be4e02653fe0b2cb890de27b8d2d550f4c88cb960
     .cursor/rules/cloud-core-release-notes-authoring.mdc: sha256:a142a4eddf370d846e65d92d42e6bc85c53039cbbea65e6386c1ef81e5cbd588
   source: local
   local_path: ./agent-packages/cloud-core-release-notes-authoring
-  content_hash: sha256:34415210276088c4e7db7ead4e0bdef2d46ac773c0777b008ddf5cb5fda1061f
+  content_hash: sha256:3cae924b0ae7cdd5ef5357e0ea21af2be308f3139de005c42e194f8d8fc5b15e
 deployments:
 - kind: project-relative
   target: antigravity
@@ -55,7 +55,7 @@ deployments:
   owners:
   - ./agent-packages/cloud-core-release-notes-authoring
   active_owner: ./agent-packages/cloud-core-release-notes-authoring
-  content_hash: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+  content_hash: sha256:c68391960b09a0986fab4b4be4e02653fe0b2cb890de27b8d2d550f4c88cb960
 - kind: project-relative
   target: claude
   value: .claude/rules/cloud-core-release-notes-authoring.md
@@ -82,7 +82,7 @@ deployments:
   owners:
   - ./agent-packages/cloud-core-release-notes-authoring
   active_owner: ./agent-packages/cloud-core-release-notes-authoring
-  content_hash: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+  content_hash: sha256:c68391960b09a0986fab4b4be4e02653fe0b2cb890de27b8d2d550f4c88cb960
 - kind: project-relative
   target: cursor
   value: .cursor/rules/cloud-core-release-notes-authoring.mdc

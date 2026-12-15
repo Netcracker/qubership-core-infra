@@ -34,9 +34,11 @@ applies_to:
     it.
   - `none`: informational note, bugfix explanation, or internal engineering record requiring no upgrade action.
 - **`audience`** (required, non-empty list) — Who the note concerns:
-  - `consumers`: external services built on Cloud Core Go or Java libraries.
+  - `consumers`: external services built on Cloud Core Go or Java libraries, including changes to the service's own
+    Helm charts and deployment manifests.
   - `api-callers`: services or clients calling Cloud Core service APIs.
-  - `operators`: teams deploying or configuring Cloud Core (Helm values, CRDs, cluster or operator setup).
+  - `operators`: teams deploying or configuring Cloud Core itself (Cloud Core's own Helm charts and values, CRDs,
+    cluster or operator setup).
   - `cloud-core-internal`: maintainers of Cloud Core repositories and internal build tooling.
 - **`applies_to`** (list) — Required when `migration` is `required` or `optional` and `audience` includes `consumers`
   or `api-callers`; omit it otherwise.
@@ -60,8 +62,9 @@ When `migration` is `required`, make the note actionable without requiring the r
 
 - State prerequisites upfront (minimum Go or Java version, minimum server or driver version).
 - List exact module path or artifact replacements, including subpackages (such as `/model`) and target release tags.
-- Give the upgrade command sequence (`go get`, `go mod tidy`, or Maven POM/BOM update) and a verification command to
-  confirm old majors are gone.
+- Give the upgrade command sequence (`go get` and `go mod tidy`, or Maven POM/BOM update) and a verification command
+  (for Go, checking the service's own imports with `go list -deps ./...` or source search and tracing any remaining
+  transitive old major with `go mod why -m <module>`; for Maven, verifying resolved artifact versions).
 - Show concise before/after snippets for API changes and state silent runtime behavior changes with their observable
   effect.
 - Link to upstream driver or framework upgrade guides rather than copying them.
