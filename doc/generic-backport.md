@@ -36,28 +36,6 @@ a read-only token. Check [GitHub's token permissions](https://docs.github.com/en
 before relying on backports from forks. CI on bot-created PRs may require
 [workflow approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
 
-## Optional auto-merge
-
-Auto-merge is off by default. To request squash auto-merge for new, non-draft
-backports, add `with` to the caller job.
-
-```yaml
-jobs:
-  backport:
-    uses: Netcracker/qubership-core-infra/.github/workflows/generic-backport.yaml@<commit-sha>
-    with:
-      auto-merge: true
-```
-
-Enable **Allow auto-merge** and **Allow squash merging** in the consuming
-repository. Configure required checks or reviews on the destination branches.
-[GitHub auto-merge](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)
-waits for these requirements and is only available when a PR cannot merge
-immediately. If GitHub declines the request, the action logs a warning and
-leaves the PR open. A successful workflow run alone does not confirm auto-merge.
-For a conflict draft, resolve the conflicts and enable auto-merge manually
-after marking it ready for review.
-
 ## Behavior
 
 - Before merge, add or remove labels to choose the targets. Closing without
