@@ -63,13 +63,15 @@ When a note has YAML frontmatter, filter on it before reading the body:
 - Skip `migration: none`, and skip `migration: optional` unless the user explicitly asked to adopt optional features.
 - For an external service, skip notes whose `audience` includes neither `consumers` nor `api-callers`.
 - When `applies_to` is present and is neither `all` nor `[all]`, skip notes whose entries match none of the service's
-  Cloud Core dependencies or called Cloud Core APIs. Match Go entries by stripping any trailing `/vN` from the module
-  path in `go.mod`, Maven entries as a `groupId` or `groupId:artifactId` prefix, and service names against Cloud Core
-  APIs the service calls.
+  resolved Cloud Core dependencies or called Cloud Core APIs. Match against resolved dependencies, transitive ones
+  included (`mvn dependency:list` for Maven; `go.mod` already lists indirect modules): strip any trailing `/vN` from Go
+  module paths, match Maven entries as a `groupId` or `groupId:artifactId` prefix, and match service names against
+  Cloud Core APIs the service calls.
 
-When a note has no frontmatter, read the body to decide relevance. A note can apply without naming the service: check
-its content against the service's libraries, code, and Helm chart. Apply every remaining note concerning the service or
-its libraries, including changes outside the code, even when the build passes.
+When a note has no frontmatter, a frontmatter value is outside the schema, or a match is unclear, read the body to
+decide relevance. A note can apply without naming the service: check its content against the service's libraries, code,
+and Helm chart. Apply every remaining note concerning the service or its libraries, including changes outside the code,
+even when the build passes.
 
 Where the service sets a Spring Boot, Spring Framework, or Quarkus version, update it to the target LTS too: the Cloud
 Core BOMs do not manage these versions. Apply framework guides when the migration changes the framework's major or

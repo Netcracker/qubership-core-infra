@@ -53,7 +53,8 @@ applies_to:
 - Classify by the strictest obligation in the file. If an article combines a mandatory library migration with an
   API-caller behavior change, set `migration: required` and include both `consumers` and `api-callers` in `audience`.
 - Do not mark an opt-in feature or a Cloud Core internal refactor as `migration: required`. Automated migration agents
-  skip `migration: optional`, `migration: none`, and `cloud-core-internal`-only notes when upgrading external services.
+  skip `migration: optional`, `migration: none`, and notes whose `audience` includes neither `consumers` nor
+  `api-callers` when upgrading external services.
 - Keep filenames descriptive of the topic, not as a substitute for frontmatter.
 
 ## Content rules for `migration: required` notes
