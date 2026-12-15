@@ -1,3 +1,20 @@
+---
+migration: required
+audience:
+  - consumers
+  - api-callers
+applies_to:
+  - github.com/netcracker/qubership-core-lib-go-fiber-server-utils
+  - control-plane
+  - dbaas-agent
+  - maas-agent
+  - paas-mediation
+  - site-management
+  - facade-operator
+  - core-legacy-api
+  - rate-limiter
+---
+
 # Fiber v3: fiber-server-utils v3 and the cloud core services
 
 The fiber-server-utils library (`github.com/netcracker/qubership-core-lib-go-fiber-server-utils`) builds the HTTP
