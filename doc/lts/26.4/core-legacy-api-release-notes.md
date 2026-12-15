@@ -2,10 +2,6 @@
 migration: required
 audience:
   - operators
-  - api-callers
-applies_to:
-  - config-server
-  - core-legacy-api
 ---
 
 # `core-legacy-api`: `config-server` API on Consul
