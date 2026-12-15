@@ -21,58 +21,16 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - name: Find outstanding backports
-        id: plan
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
-        with:
-          script: |
-            const repo = context.repo;
-            const number = context.payload.pull_request.number;
-            // Re-read all labels because GitHub may coalesce pending runs.
-            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
-            const targets = [];
-            for (const { name } of pr.labels) {
-              if (!name.startsWith('backport:')) continue;
-              const branch = name.slice('backport:'.length);
-              if (!branch || /\s/.test(branch) || branch.startsWith('-') || branch.includes('..')) {
-                core.warning(name + ': Invalid branch name');
-                continue;
-              }
-              if (branch === pr.base.ref || branch === pr.head.ref) {
-                core.warning(name + ': Cannot target the source PR base or head');
-                continue;
-              }
-              try {
-                const { data } = await github.rest.git.getRef({ ...repo, ref: 'heads/' + branch });
-                if (data.ref !== 'refs/heads/' + branch) throw new Error('Unexpected branch ref');
-              } catch (error) {
-                if (error.status !== 404 && error.status !== 422) throw error;
-                core.warning(name + ': Branch not found');
-                continue;
-              }
-              const { data: existing } = await github.rest.pulls.list({
-                ...repo, state: 'all', base: branch,
-                head: repo.owner + ':backport-' + number + '-to-' + branch
-              });
-              if (!existing.length) targets.push(branch);
-            }
-            core.setOutput('targets', targets.join(' '));
-
       # Never check out the contributor's head in a privileged workflow.
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        if: steps.plan.outputs.targets != ''
         with:
           ref: main
 
       - name: Cherry-pick and open pull requests
         id: backport
-        if: steps.plan.outputs.targets != ''
         uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
-          # Disable automatic label discovery so only validated targets run.
-          label_pattern: '^(?!)()$'
-          target_branches: ${{ steps.plan.outputs.targets }}
-          branch_name: backport-${pull_number}-to-${target_branch}
+          label_pattern: '^backport:((?!main$|-)[^\s]+)$'
           experimental: '{"conflict_resolution":"draft_commit_conflicts"}'
 
       - name: Fail if any backport failed

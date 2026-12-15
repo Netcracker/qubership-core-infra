@@ -3,7 +3,7 @@
 Apply one `backport:<branch>` label per destination to a pull request targeting
 `main`. Use the exact branch name, for example `backport:lts/26.3`, `backport:26.4`
 or `backport:release/2.5`. Create the labels in the repository as needed.
-The workflow reads the current labels and checks the branches directly.
+The backport action selects destinations directly from the current labels.
 
 ## Install
 
@@ -43,10 +43,10 @@ before relying on backports from forks. CI on bot-created PRs may require
 - After merge, add another label to request another backport. The workflow
   checks all current labels on each run and serializes runs per source PR.
 - Each destination receives a separate PR from `backport-<number>-to-<branch>`.
-  The workflow skips targets with an existing PR, including closed or merged PRs.
-  Reopen a closed PR if you want to resume it.
-- A missing branch or the original base or head branch is reported as a
-  workflow warning. Other valid destinations can still proceed.
+  The action skips open PRs and empty cherry-picks. Remove a target label
+  before closing an unwanted backport to prevent another attempt on later runs.
+- The label pattern excludes `main`, and the action excludes the source head.
+  A missing target fails the run. Check the source PR comments for details.
 - A cherry-pick conflict creates a draft PR. Follow the instructions on that
   PR to resolve it. Review and merge each backport independently.
 - The action posts a separate comment on the source PR for each successful
