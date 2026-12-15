@@ -1,3 +1,12 @@
+---
+migration: optional
+audience:
+  - consumers
+applies_to:
+  - com.netcracker.cloud
+  - com.netcracker.cloud.quarkus
+---
+
 # External BOMs — Release Notes
 
 Cloud Core libraries are now distributed through three independently-versioned external BOMs, one per technology stack. Each BOM lists all relevant Cloud Core libraries with aligned versions, so consumers depend on a single BOM and update only its version on each release instead of bumping every library individually.

@@ -1,3 +1,12 @@
+---
+migration: required
+audience:
+  - consumers
+  - cloud-core-internal
+applies_to:
+  - com.netcracker.cloud.junit.cloudcore:cloud-core-extension
+---
+
 # Internal BOM Migration — Release Notes
 
 Three new internal BOMs have been introduced to centralize third-party dependency version management across the monorepo:

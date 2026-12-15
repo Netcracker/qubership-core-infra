@@ -1,3 +1,11 @@
+---
+migration: required
+audience:
+  - api-callers
+applies_to:
+  - config-server
+---
+
 # Config profiles with spaces are now rejected (HTTP 400)
 
 **Applies to:** `qubership-core-config-server`.

@@ -1,3 +1,12 @@
+---
+migration: optional
+audience:
+  - consumers
+  - operators
+applies_to:
+  - all
+---
+
 # M2M calls with the Kubernetes projected token
 
 Starting with release 26.4, Cloud Core services can authenticate their machine-to-machine (M2M) calls with the pod's

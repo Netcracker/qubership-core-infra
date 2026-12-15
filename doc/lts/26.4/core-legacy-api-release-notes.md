@@ -1,3 +1,13 @@
+---
+migration: required
+audience:
+  - operators
+  - api-callers
+applies_to:
+  - config-server
+  - core-legacy-api
+---
+
 # `core-legacy-api`: `config-server` API on Consul
 
 `core-legacy-api` ([qubership-mini-core](https://github.com/Netcracker/qubership-mini-core)) is a Go replacement for
