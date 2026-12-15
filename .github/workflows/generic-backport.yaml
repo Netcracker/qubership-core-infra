@@ -33,6 +33,7 @@ jobs:
         uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
           label_pattern: '^backport:((?!main$|-)[^\s]+)$'
+          comment_style: summary
           experimental: '{"conflict_resolution":"draft_commit_conflicts"}'
 
       - name: Fail if any backport failed
