@@ -1,3 +1,10 @@
+---
+migration: optional
+audience:
+  - operators
+  - cloud-core-internal
+---
+
 # Cloud Core databases through the DBaaS Operator
 
 control-plane, config-server, and site-management can get their PostgreSQL databases from the DBaaS Operator. Each

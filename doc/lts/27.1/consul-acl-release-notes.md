@@ -1,3 +1,10 @@
+---
+migration: optional
+audience:
+  - operators
+  - cloud-core-internal
+---
+
 # Cloud Core login to Consul with the ServiceAccount token and permissions from `ConsulACL` CRs
 
 ## Summary
