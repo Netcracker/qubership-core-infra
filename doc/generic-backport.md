@@ -43,16 +43,12 @@ before relying on backports from forks. CI on bot-created PRs may require
 - After merge, add another label to request another backport. The workflow
   checks all current labels on each run and serializes runs per source PR.
 - Each destination receives a separate PR from `backport-<number>-to-<branch>`.
-  Existing PRs, including closed and merged ones, are reused in the table.
+  The workflow skips targets with an existing PR, including closed or merged PRs.
   Reopen a closed PR if you want to resume it.
-- A missing branch or the original base or head branch is reported in the
-  results. Other valid destinations can still proceed.
+- A missing branch or the original base or head branch is reported as a
+  workflow warning. Other valid destinations can still proceed.
 - A cherry-pick conflict creates a draft PR. Follow the instructions on that
   PR to resolve it. Review and merge each backport independently.
-- The source PR keeps one cumulative **Backport results** table. The action
-  posts a temporary progress comment during subsequent runs. The workflow
-  folds it into the original table and removes the temporary comment.
-  Removing a label does not close a PR or erase its history. The table records
-  creation results and does not track later reviews, merges or closures.
-- If a target has no PR, follow its run link for details. Correct the problem
-  and rerun the workflow to retry outstanding targets.
+- The action posts a separate comment on the source PR for each successful
+  or failed backport. Skipped targets produce no comment. Adding a label
+  after merge leaves earlier comments unchanged.
