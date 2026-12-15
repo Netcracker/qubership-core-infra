@@ -1,0 +1,81 @@
+lockfile_version: '4'
+apm_version: 0.40.3
+manifest_targets:
+- claude
+- codex
+- cursor
+dependencies:
+- repo_url: _local/cloud-core-release-notes-authoring
+  name: cloud-core-release-notes-authoring
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .agents/skills/cloud-core-release-notes-authoring
+  - .agents/skills/cloud-core-release-notes-authoring/SKILL.md
+  - .claude/rules/cloud-core-release-notes-authoring.md
+  - .claude/skills/cloud-core-release-notes-authoring
+  - .claude/skills/cloud-core-release-notes-authoring/SKILL.md
+  - .cursor/rules/cloud-core-release-notes-authoring.mdc
+  deployed_file_hashes:
+    .agents/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+    .claude/rules/cloud-core-release-notes-authoring.md: sha256:375abca6e74107b1b1c1b2f74278e451c4b57b217a930d8aea2855bc4e31aa5c
+    .claude/skills/cloud-core-release-notes-authoring/SKILL.md: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+    .cursor/rules/cloud-core-release-notes-authoring.mdc: sha256:a142a4eddf370d846e65d92d42e6bc85c53039cbbea65e6386c1ef81e5cbd588
+  source: local
+  local_path: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: sha256:34415210276088c4e7db7ead4e0bdef2d46ac773c0777b008ddf5cb5fda1061f
+deployments:
+- kind: project-relative
+  target: claude
+  value: .claude/rules/cloud-core-release-notes-authoring.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: sha256:375abca6e74107b1b1c1b2f74278e451c4b57b217a930d8aea2855bc4e31aa5c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/cloud-core-release-notes-authoring
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/cloud-core-release-notes-authoring/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+- kind: project-relative
+  target: codex
+  value: .agents/skills/cloud-core-release-notes-authoring
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/cloud-core-release-notes-authoring/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: sha256:a146a0d9b9015b938dcf9a68483db6e389663a59198015261fc8375ff548f20c
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/cloud-core-release-notes-authoring.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/cloud-core-release-notes-authoring
+  active_owner: ./agent-packages/cloud-core-release-notes-authoring
+  content_hash: sha256:a142a4eddf370d846e65d92d42e6bc85c53039cbbea65e6386c1ef81e5cbd588

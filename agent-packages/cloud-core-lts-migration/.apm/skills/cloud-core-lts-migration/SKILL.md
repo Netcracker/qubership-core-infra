@@ -21,7 +21,8 @@ Take LTS membership and target versions only from these sources. Library tags, M
   - `errors.txt`: collection failures, present only when collection lost data. Check it before treating a missing
     module as removed.
 - **Release notes** in [`doc/lts/<release>/`][notes] of `Netcracker/qubership-core-infra`, one page per breaking or
-  large change.
+  large change. Notes may open with YAML frontmatter (`migration`, `audience`, `applies_to`), whose schema is owned by
+  `cloud-core-release-notes-authoring`.
 - **Framework upgrade guides** in [`doc/`][doc] of the same repository, including Quarkus and Spring upgrades. The
   Spring Boot, Spring Framework, and Quarkus versions of each LTS are only on the HTML page at the version lists'
   URL, in its Frameworks rows; the version lists do not include them.
@@ -55,10 +56,18 @@ Take LTS membership and target versions only from these sources. Library tags, M
 
 Keep dependencies already newer than the target.
 
-Read the notes for every release after the source through the target: for 26.3 to 27.1, read 26.4 and 27.1.
-A note can apply without naming the service: check its content against the service's libraries, code, and Helm chart.
-Apply changes outside the code too, even when the build passes. Notes start at 26.3; earlier releases have none, and
-releases since 26.3 without breaking changes have no folder.
+Inspect the notes for every release after the source through the target: for 26.3 to 27.1, inspect 26.4 and 27.1.
+Notes start at 26.3; earlier releases have none, and releases since 26.3 without breaking changes have no folder.
+When a note has YAML frontmatter, filter on it before reading the body:
+
+- Skip `migration: none`, and skip `migration: optional` unless the user explicitly asked to adopt optional features.
+- For an external service, skip notes whose `audience` includes neither `consumers` nor `api-callers`.
+- When `applies_to` is present and not `all`, skip notes whose entries match none of the service's Cloud Core
+  dependencies or called Cloud Core APIs.
+
+When a note has no frontmatter, read the body to decide relevance. A note can apply without naming the service: check
+its content against the service's libraries, code, and Helm chart. Apply every remaining note concerning the service or
+its libraries, including changes outside the code, even when the build passes.
 
 Where the service sets a Spring Boot, Spring Framework, or Quarkus version, update it to the target LTS too: the Cloud
 Core BOMs do not manage these versions. Apply framework guides when the migration changes the framework's major or

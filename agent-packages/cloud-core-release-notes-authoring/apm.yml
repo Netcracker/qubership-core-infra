@@ -1,0 +1,4 @@
+name: cloud-core-release-notes-authoring
+version: 1.0.0
+description: Authoring rules and YAML frontmatter schema for Cloud Core LTS release notes in doc/lts/<release>/.
+author: Netcracker
