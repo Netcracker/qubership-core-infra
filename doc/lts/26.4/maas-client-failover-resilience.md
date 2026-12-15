@@ -1,3 +1,12 @@
+---
+migration: required
+audience:
+  - consumers
+applies_to:
+  - github.com/netcracker/qubership-core-lib-go-maas-client
+  - com.netcracker.cloud.maas.client
+---
+
 # MaaS client libraries — failover and switchover
 
 A rolling node replacement moves a storage leader several times. These changes make the MaaS

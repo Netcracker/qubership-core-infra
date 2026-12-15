@@ -1,3 +1,15 @@
+---
+migration: optional
+audience:
+  - consumers
+  - operators
+applies_to:
+  - com.netcracker.cloud:consul-config-provider-spring-resttemplate
+  - com.netcracker.cloud:consul-config-provider-spring-webclient
+  - com.netcracker.cloud.quarkus:consul-client
+  - github.com/netcracker/qubership-core-lib-go-rest-utils
+---
+
 # Consul login with the Kubernetes projected token
 
 The Consul config provider libraries obtain the Consul ACL token by exchanging the pod's Kubernetes projected service

@@ -1,3 +1,20 @@
+---
+migration: optional
+audience:
+  - consumers
+  - operators
+applies_to:
+  - com.netcracker.cloud.security.core.utils:k8s-utils
+  - com.netcracker.cloud:microservice-restclient
+  - com.netcracker.cloud:rest-security-adapters
+  - com.netcracker.cloud.quarkus:security-adapters
+  - com.netcracker.cloud:dbaas-client
+  - com.netcracker.cloud.maas.client
+  - github.com/netcracker/qubership-core-lib-go
+  - github.com/netcracker/qubership-core-lib-go-dbaas-base-client
+  - github.com/netcracker/qubership-core-lib-go-maas-client
+---
+
 # M2M calls with the Kubernetes projected token
 
 Starting with release 26.4, Cloud Core services can authenticate their machine-to-machine (M2M) calls with the pod's

@@ -1,3 +1,14 @@
+---
+migration: optional
+audience:
+  - consumers
+  - operators
+applies_to:
+  - com.netcracker.cloud:microservice-framework-common
+  - com.netcracker.cloud.quarkus:cloud-core-quarkus-bom
+  - github.com/netcracker/qubership-core-lib-go-rest-utils
+---
+
 # Pod Secrets Property Source
 
 ## Overview
