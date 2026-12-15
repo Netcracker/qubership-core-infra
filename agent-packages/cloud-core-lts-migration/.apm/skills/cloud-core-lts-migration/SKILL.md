@@ -62,8 +62,10 @@ When a note has YAML frontmatter, filter on it before reading the body:
 
 - Skip `migration: none`, and skip `migration: optional` unless the user explicitly asked to adopt optional features.
 - For an external service, skip notes whose `audience` includes neither `consumers` nor `api-callers`.
-- When `applies_to` is present and not `all`, skip notes whose entries match none of the service's Cloud Core
-  dependencies or called Cloud Core APIs.
+- When `applies_to` is present and is neither `all` nor `[all]`, skip notes whose entries match none of the service's
+  Cloud Core dependencies or called Cloud Core APIs. Match Go entries by stripping any trailing `/vN` from the module
+  path in `go.mod`, Maven entries as a `groupId` or `groupId:artifactId` prefix, and service names against Cloud Core
+  APIs the service calls.
 
 When a note has no frontmatter, read the body to decide relevance. Apply every remaining note concerning the service or
 its libraries, including changes outside the code, such as Helm charts, even when the build passes. Apply framework
