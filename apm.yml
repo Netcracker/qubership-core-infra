@@ -6,9 +6,11 @@ description: APM configuration for qubership-core-infra
 # > auto-detect from filesystem.
 # Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, pi, windsurf
 targets:
+  - antigravity
   - claude
   - codex
   - cursor
+  - gemini
 dependencies:
   apm:
     - ./agent-packages/cloud-core-release-notes-authoring
