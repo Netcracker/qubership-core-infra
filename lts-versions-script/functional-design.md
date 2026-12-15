@@ -68,7 +68,10 @@ yet), a cell with unreleased runtime commits is highlighted in orange and shows 
 version.
 
 - Hovering over the cell lists the unreleased commit subjects since the latest release tag (up to 20 commits).
-- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch.
+- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for single-module
+  repositories. For monorepo or subdirectory modules (where GitHub compare is repo-wide), it links directly to the
+  commit when there is one unreleased commit, or to the branch's path-scoped commit history for that module when there
+  are several.
 
 Commits that only touch non-runtime files — CI workflows (`.github/`, `.gitlab/`, `.circleci/`), documentation (`docs/`,
 `doc/`, `*.md`, `*.rst`, `*.adoc`), editor/linter configs, `renovate.json`, `.qubership/`, or `LICENSE`/`NOTICE` — are

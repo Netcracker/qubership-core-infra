@@ -179,12 +179,12 @@ def _latest_java_release_baseline(repo, ref, merged_tags, artifact_id=None, subd
 
 
 def unreleased_commits(repo, baseline, ref, subdir='', exclude_subdirs=()):
-    """Return [(short_sha, subject), ...] of runtime commits in baseline..ref."""
+    """Return [(sha, subject), ...] of runtime commits in baseline..ref."""
     if not baseline:
         return []
     args = [
         '-c', 'core.quotepath=false',
-        'log', '--no-merges', '--format=%x1e%h%x1f%s', '--name-only',
+        'log', '--no-merges', '--format=%x1e%H%x1f%s', '--name-only',
         f'{baseline}..{ref}',
     ]
     if subdir:
@@ -209,7 +209,7 @@ def unreleased_commits(repo, baseline, ref, subdir='', exclude_subdirs=()):
     return commits
 
 
-def summarize_unreleased(commits, baseline, org_repo='', branch=''):
+def summarize_unreleased(commits, baseline, org_repo='', branch='', subdir=''):
     """Build template metadata for a cell with unreleased commits, or None when clean."""
     if not commits:
         return None
@@ -217,15 +217,22 @@ def summarize_unreleased(commits, baseline, org_repo='', branch=''):
     noun = 'commit' if len(commits) == 1 else 'commits'
     lines = [f'{len(commits)} unreleased {noun} since {label}:']
     for sha, subject in commits[:_MAX_UNRELEASED_TOOLTIP_COMMITS]:
-        lines.append(f'{sha} {subject}')
+        lines.append(f'{sha[:7]} {subject}')
     remaining = len(commits) - _MAX_UNRELEASED_TOOLTIP_COMMITS
     if remaining > 0:
         lines.append(f'... and {remaining} more')
     compare_url = None
     if org_repo and branch:
-        base_ref = urllib.parse.quote(baseline, safe='/')
         head_ref = urllib.parse.quote(branch, safe='/')
-        compare_url = f'https://github.com/{org_repo}/compare/{base_ref}...{head_ref}'
+        if subdir:
+            if len(commits) == 1:
+                compare_url = f'https://github.com/{org_repo}/commit/{commits[0][0]}'
+            else:
+                path_ref = urllib.parse.quote(subdir, safe='/')
+                compare_url = f'https://github.com/{org_repo}/commits/{head_ref}/{path_ref}'
+        else:
+            base_ref = urllib.parse.quote(baseline, safe='/')
+            compare_url = f'https://github.com/{org_repo}/compare/{base_ref}...{head_ref}'
     return {'count': len(commits), 'tooltip': '\n'.join(lines), 'compare_url': compare_url}
 
 
@@ -501,7 +508,7 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems, org_repo='', 
         baseline = _latest_java_release_baseline(
             repo, ref, merged_tags, artifact_id=root_artifact_ids.get(module), subdir=module)
         commits = unreleased_commits(repo, baseline, ref, subdir=module)
-        d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch)
+        d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch, subdir=module)
     return data
 
 
@@ -739,7 +746,8 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
                             if s != subdir and (not subdir or s.startswith(subdir + '/'))
                         )
                         commits = unreleased_commits(repo, full_tag, ref, subdir=subdir, exclude_subdirs=exclude)
-                        unrel = summarize_unreleased(commits, full_tag, org_repo=org_repo, branch=branch_name)
+                        unrel = summarize_unreleased(
+                            commits, full_tag, org_repo=org_repo, branch=branch_name, subdir=subdir)
                     found.append((subdir, module_path, tag, unrel))
             except subprocess.CalledProcessError:
                 print(f'  WARNING: failed to read branch {branch_name} of {org_repo}', file=sys.stderr)

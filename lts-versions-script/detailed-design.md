@@ -152,8 +152,10 @@ from that branch:
   (`is_release_bookkeeping()`) and commits whose changed files all match `is_non_runtime_path()` (CI workflows,
   documentation, `renovate.json`, `.qubership/`, editor/linter configs, and license files).
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
-  remains, or `None` otherwise. The tooltip lists up to 20 commits and links to
-  `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`.
+  remains, or `None` otherwise. The tooltip lists up to 20 commits. For single-module repositories, `compare_url` points
+  to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For monorepo or subdirectory modules, it points to
+  `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not
+  mixed into the view.
 
 ### Merging results and errors
 
@@ -240,8 +242,10 @@ from that branch:
   (`is_release_bookkeeping()`) and commits whose changed files all match `is_non_runtime_path()` (CI workflows,
   documentation, `renovate.json`, `.qubership/`, editor/linter configs, and license files).
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
-  remains, or `None` otherwise. The tooltip lists up to 20 commits and links to
-  `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`.
+  remains, or `None` otherwise. The tooltip lists up to 20 commits. For single-module repositories, `compare_url` points
+  to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For monorepo or subdirectory modules, it points to
+  `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not
+  mixed into the view.
 
 ### Merging results and errors
 

@@ -420,6 +420,14 @@ class SummarizeUnreleasedTest(unittest.TestCase):
         self.assertTrue(summary['tooltip'].endswith('\n... and 5 more'))
         self.assertEqual(f'https://github.com/Netcracker/repo/compare/{sha}...lts/26.4', summary['compare_url'])
 
+    def test_subdir_links_to_commit_for_single_change_and_path_history_for_multiple(self):
+        one = lts.summarize_unreleased([('1' * 40, 'fix: one')], 'tag-1.0.0', 'Netcracker/repo', 'lts/26.4',
+                                       subdir='core-a')
+        self.assertEqual(f'https://github.com/Netcracker/repo/commit/{"1" * 40}', one['compare_url'])
+        two = lts.summarize_unreleased([('1' * 40, 'fix: one'), ('2' * 40, 'fix: two')],
+                                       'tag-1.0.0', 'Netcracker/repo', 'lts/26.4', subdir='core-a')
+        self.assertEqual('https://github.com/Netcracker/repo/commits/lts/26.4/core-a', two['compare_url'])
+
 
 class JavaUnreleasedTest(LtsTestCase):
     def test_monorepo_detects_runtime_commits_and_ignores_bookkeeping_and_docs(self):
@@ -452,8 +460,8 @@ class JavaUnreleasedTest(LtsTestCase):
         self.assertEqual(1, data['main_unreleased']['core-a']['count'])
         self.assertIn('fix: bug in core-a', data['main_unreleased']['core-a']['tooltip'])
         self.assertNotIn('docs: update readme', data['main_unreleased']['core-a']['tooltip'])
-        self.assertEqual(
-            'https://github.com/Netcracker/libs/compare/core-a-parent-1.0.3...main',
+        self.assertTrue(
+            data['main_unreleased']['core-a']['compare_url'].startswith('https://github.com/Netcracker/libs/commit/'),
             data['main_unreleased']['core-a']['compare_url'],
         )
 
@@ -512,8 +520,10 @@ class GoUnreleasedTest(unittest.TestCase):
 
         self.assertEqual(1, sub_lts['lts/26.4']['count'])
         self.assertIn('fix: sub bug', sub_lts['lts/26.4']['tooltip'])
-        self.assertEqual('https://github.com/Netcracker/go-svc/compare/sub/v2.1.0...lts/26.4',
-                         sub_lts['lts/26.4']['compare_url'])
+        self.assertTrue(
+            sub_lts['lts/26.4']['compare_url'].startswith('https://github.com/Netcracker/go-svc/commit/'),
+            sub_lts['lts/26.4']['compare_url'],
+        )
         self.assertIsNone(sub_main)
 
 
