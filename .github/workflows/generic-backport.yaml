@@ -10,11 +10,13 @@ permissions:
 jobs:
   backport:
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.merged == true &&
-      ((github.event.action == 'closed' && contains(toJSON(github.event.pull_request.labels.*.name), '"backport:')) ||
-       (github.event.action == 'labeled' && startsWith(github.event.label.name, 'backport:')))
+      github.event.pull_request.merged &&
+      (
+        (github.event.action == 'closed' &&
+         contains(toJSON(github.event.pull_request.labels.*.name), '"backport:')) ||
+        (github.event.action == 'labeled' &&
+         startsWith(github.event.label.name, 'backport:'))
+      )
     runs-on: ubuntu-latest
     concurrency:
       group: backport-${{ github.event.pull_request.number }}
