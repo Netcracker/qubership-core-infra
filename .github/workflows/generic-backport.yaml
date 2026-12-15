@@ -1,0 +1,143 @@
+name: Backport
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  backport:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.merged == true &&
+      ((github.event.action == 'closed' && contains(toJSON(github.event.pull_request.labels.*.name), '"backport:')) ||
+       (github.event.action == 'labeled' && startsWith(github.event.label.name, 'backport:')))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: backport-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Find outstanding backports
+        id: plan
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const repo = context.repo;
+            const number = context.payload.pull_request.number;
+            // Re-read all labels because GitHub may coalesce pending runs.
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
+            const targets = [];
+            const results = [];
+            for (const { name } of pr.labels) {
+              if (!name.startsWith('backport:')) continue;
+              const branch = name.slice('backport:'.length);
+              if (!branch || /\s/.test(branch) || branch.startsWith('-') || branch.includes('..')) {
+                results.push([branch, 'Invalid branch name']);
+                continue;
+              }
+              if (branch === pr.base.ref || branch === pr.head.ref) {
+                results.push([branch, 'Cannot target the source PR base or head']);
+                continue;
+              }
+              try {
+                const { data } = await github.rest.git.getRef({ ...repo, ref: 'heads/' + branch });
+                if (data.ref !== 'refs/heads/' + branch) throw new Error('Unexpected branch ref');
+              } catch (error) {
+                if (error.status !== 404 && error.status !== 422) throw error;
+                results.push([branch, 'Branch not found']);
+                continue;
+              }
+              const { data: existing } = await github.rest.pulls.list({
+                ...repo, state: 'all', base: branch,
+                head: repo.owner + ':backport-' + number + '-to-' + branch
+              });
+              if (existing.length) {
+                results.push([branch, '#' + existing[0].number]);
+              } else {
+                targets.push(branch);
+              }
+            }
+            for (const [branch, result] of results) {
+              if (!result.startsWith('#')) core.warning(branch + ': ' + result);
+            }
+            core.setOutput('targets', targets.join(' '));
+            core.setOutput('results', results);
+
+      # Never check out the contributor's head in a privileged workflow.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: steps.plan.outputs.targets != ''
+        with:
+          ref: main
+
+      - name: Cherry-pick and open pull requests
+        id: backport
+        if: steps.plan.outputs.targets != ''
+        uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
+        with:
+          # Disable automatic label discovery so only validated targets run.
+          label_pattern: '^(?!)()$'
+          target_branches: ${{ steps.plan.outputs.targets }}
+          branch_name: backport-${pull_number}-to-${target_branch}
+          comment_style: summary
+          experimental: '{"conflict_resolution":"draft_commit_conflicts"}'
+
+      - name: Maintain one results table on the source PR
+        if: >-
+          !cancelled() && steps.plan.outcome == 'success' &&
+          (steps.plan.outputs.targets != '' || steps.plan.outputs.results != '[]')
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RESULTS: ${{ steps.plan.outputs.results }}
+          TARGETS: ${{ steps.plan.outputs.targets }}
+          SUCCESS: ${{ steps.backport.outputs.was_successful }}
+          CREATED: ${{ steps.backport.outputs.created_pull_numbers }}
+        with:
+          script: |
+            if (process.env.SUCCESS === 'false') core.setFailed('One or more backports failed');
+            const repo = context.repo;
+            const issue = { ...repo, issue_number: context.payload.pull_request.number };
+            const marker = '<!-- qubership-backport-results -->';
+            const run = process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY +
+              '/actions/runs/' + process.env.GITHUB_RUN_ID;
+            const comments = (await github.paginate(github.rest.issues.listComments, {
+              ...issue, per_page: 100
+            })).filter(c => c.user.login === 'github-actions[bot]');
+            const summary = comments.find(c => c.body.startsWith(marker));
+            // The pinned action always posts a per-run comment. Reuse the first one.
+            const current = comments.find(c =>
+              c.body.startsWith('[Backport-action](https://github.com/korthout/backport-action)') &&
+              c.body.split('\n')[0].includes('](' + run + ')'));
+            const rows = new Map();
+            for (const line of (summary?.body || '').split('\n')) {
+              const match = line.match(/^\| `(.*)` \| (.*) \|$/);
+              if (match) rows.set(match[1], match[2]);
+            }
+            const key = branch => branch.replaceAll('`', '&#96;').replaceAll('|', '\\|');
+            for (const [branch, result] of JSON.parse(process.env.RESULTS)) {
+              // Preserve the original conflict note across retries.
+              if (rows.get(key(branch)) !== result + ' (draft with conflicts)') {
+                rows.set(key(branch), result);
+              }
+            }
+            for (const branch of process.env.TARGETS.split(' ').filter(Boolean)) {
+              rows.set(key(branch), '[No PR created](' + run + ')');
+            }
+            for (const id of process.env.CREATED.split(' ').filter(Boolean)) {
+              const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: Number(id) });
+              rows.set(key(pr.base.ref), '#' + pr.number + (pr.draft ? ' (draft with conflicts)' : ''));
+            }
+            const body = [marker, '### Backport results', '', '| Target | Backport PR |', '| --- | --- |',
+              ...Array.from(rows, ([branch, result]) => '| `' + branch + '` | ' + result + ' |')
+            ].join('\n');
+            const destination = summary || current;
+            if (!destination) await github.rest.issues.createComment({ ...issue, body });
+            else if (destination.body !== body) {
+              await github.rest.issues.updateComment({ ...repo, comment_id: destination.id, body });
+            }
+            if (summary && current) {
+              await github.rest.issues.deleteComment({ ...repo, comment_id: current.id });
+            }
