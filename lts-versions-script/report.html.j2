@@ -42,19 +42,19 @@
     .container { margin: 24px; flex: 1; min-height: 0; overflow: auto;
                  background: #fff; border: 1px solid #d0d7de; border-radius: 6px; }
     table { border-collapse: separate; border-spacing: 0; width: 100%; background: #fff; }
-    th { background: #f6f8fa; border-bottom: 2px solid #d0d7de; padding: 10px 16px;
+    th { background: #eaeef2; border-bottom: 2px solid #d0d7de; padding: 10px 16px;
          text-align: left; font-weight: 600; white-space: nowrap;
          position: sticky; top: 0; z-index: 2; }
-    thead th:first-child { left: 0; z-index: 3; border-right: 1px solid #d0d7de; }
+    thead th:first-child { left: 0; z-index: 3; border-right: 1px solid #d0d7de; background: #e2e7ec; }
     th.ver { text-align: center; }
-    th.snap-th { background: #fff8e1; }
-    th.unreleased-th { background: #fff1e5; border-top: 3px solid #bc4c00; cursor: help; }
+    th.snap-th { background: #faebc0; }
+    th.unreleased-th { background: #ffe8d6; border-top: 3px solid #bc4c00; cursor: help; }
     th.unreleased-th .unrel-hdr { margin-left: 5px; font-size: 11px; font-weight: 600;
                                   background: #bc4c00; color: #fff; border-radius: 10px;
                                   padding: 1px 6px; display: inline-block; vertical-align: middle; }
     td { padding: 7px 16px; border-bottom: 1px solid #eaeef2; }
     tr.ms td { border-top: 2px solid #d0d7de; }
-    td.mod { font-weight: 600; border-right: 1px solid #d0d7de; background: #fff;
+    td.mod { font-weight: 600; border-right: 1px solid #d0d7de; background: #f0f3f6;
              vertical-align: top; white-space: nowrap; position: sticky; left: 0; z-index: 1; }
     td.art { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; }
     td.ver { text-align: center; font-family: 'SFMono-Regular', Consolas, monospace;
@@ -70,6 +70,7 @@
                                         vertical-align: middle; }
     td.ver a.unrel:hover { background: #953800; }
     tr.fw td { background: #f6f8fa; }
+    tr.fw td.mod { background: #eaeef2; }
     td.fw-name { font-weight: 500; }
     tr.fw td.conflict, tr.fw td.unknown { background: #ffebe9; }
     tr.fw td.conflict { cursor: help; }
