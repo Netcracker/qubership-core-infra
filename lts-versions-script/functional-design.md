@@ -65,7 +65,8 @@ The Java Libs table opens with the **Frameworks** rows, described in [Framework 
 
 To help spot release-line drift (for example, a bugfix PR merged to an LTS branch or `main` that has not been released
 yet), a cell with unreleased runtime commits is highlighted in orange and shows an inline `+N` badge next to the
-version.
+version. Any branch column header (`lts/*` or `main`) that contains at least one module with unreleased commits is also
+highlighted in orange with the count of affected modules next to the branch name.
 
 - Hovering over the cell lists the unreleased commit subjects since the latest release tag (up to 20 commits).
 - Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for single-module

@@ -505,10 +505,13 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems, org_repo='', 
         d['version'] = _module_version(module, root_versions.get(module), module in reported_roots,
                                        raw_version, problems)
         d['frameworks'] = _module_frameworks(module_poms[module], problems)
-        baseline = _latest_java_release_baseline(
-            repo, ref, merged_tags, artifact_id=root_artifact_ids.get(module), subdir=module)
-        commits = unreleased_commits(repo, baseline, ref, subdir=module)
-        d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch, subdir=module)
+        if d['version']:
+            baseline = _latest_java_release_baseline(
+                repo, ref, merged_tags, artifact_id=root_artifact_ids.get(module), subdir=module)
+            commits = unreleased_commits(repo, baseline, ref, subdir=module)
+            d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch, subdir=module)
+        else:
+            d['unreleased'] = None
     return data
 
 
@@ -538,10 +541,12 @@ def _collect_product(repo, ref, all_paths, raw_version, problems, org_repo='', b
                 root_version = extract_field(content, 'version')
                 root_artifact_id = extract_field(content, 'artifactId')
     version = _module_version(module_name, root_version, root_pom_reported, raw_version, problems)
-    merged_tags = _merged_tags(repo, ref)
-    baseline = _latest_java_release_baseline(repo, ref, merged_tags, artifact_id=root_artifact_id)
-    commits = unreleased_commits(repo, baseline, ref)
-    unreleased = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch)
+    unreleased = None
+    if version:
+        merged_tags = _merged_tags(repo, ref)
+        baseline = _latest_java_release_baseline(repo, ref, merged_tags, artifact_id=root_artifact_id)
+        commits = unreleased_commits(repo, baseline, ref)
+        unreleased = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch)
     return {module_name: {'version': version, 'artifacts': artifacts, 'frameworks': {}, 'unreleased': unreleased}}
 
 

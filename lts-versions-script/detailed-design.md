@@ -363,7 +363,10 @@ the data of the four tabs (`None` for a tab without data), the generation time i
   other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks. A cell with
   `unknown` shows `unknown` with the `unknown` class (red). A cell with `conflict` gets the `conflict` class (red) and
   its `tooltip` as the `title` attribute. Version cells with unreleased commits get the `unreleased` class (soft orange
-  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view. The Go template
+  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view (or commit /
+  path history for monorepo and subdirectory modules). Column headers whose branch has at least one unreleased module
+  get the `unreleased-th` class and a count badge next to the branch name. The table header row and the leftmost
+  Module/Repository column stay pinned while scrolling inside `.container`. The Go template
   shows `not published yet` with the `unpub` class (grey italics) in place of the usual version style.
 
 ## Workflow

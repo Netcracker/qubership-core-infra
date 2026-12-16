@@ -362,6 +362,17 @@ class GenerateHtmlTest(unittest.TestCase):
             lts.generate_html(java, None, None, go, output)
             html = output.read_text(encoding='utf-8')
         self.assertIn(
+            '<th class="ver unreleased-th" title="1 module with unreleased commits">'
+            'lts/26.4<span class="unrel-hdr">1</span><br>',
+            html,
+        )
+        self.assertIn('<th class="ver snap-th">main<br><a class="dl" href="java_libs_main_snapshot.txt"', html)
+        self.assertIn(
+            '<th class="ver snap-th unreleased-th" title="1 module with unreleased commits">'
+            'main<span class="unrel-hdr">1</span><br>',
+            html,
+        )
+        self.assertIn(
             '<td class="ver unreleased" title="1 unreleased commit since core-a-1.0.3:\nabc1234 fix: bug">'
             '<span>1.0.3</span><a class="unrel" '
             'href="https://github.com/Netcracker/libs/compare/core-a-1.0.3...lts/26.4" '

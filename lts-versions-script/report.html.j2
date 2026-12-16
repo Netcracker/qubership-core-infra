@@ -45,12 +45,17 @@
     th { background: #f6f8fa; border-bottom: 2px solid #d0d7de; padding: 10px 16px;
          text-align: left; font-weight: 600; white-space: nowrap;
          position: sticky; top: 0; z-index: 2; }
+    thead th:first-child { left: 0; z-index: 3; border-right: 1px solid #d0d7de; }
     th.ver { text-align: center; }
     th.snap-th { background: #fff8e1; }
+    th.unreleased-th { background: #fff1e5; border-top: 3px solid #bc4c00; cursor: help; }
+    th.unreleased-th .unrel-hdr { margin-left: 5px; font-size: 11px; font-weight: 600;
+                                  background: #bc4c00; color: #fff; border-radius: 10px;
+                                  padding: 1px 6px; display: inline-block; vertical-align: middle; }
     td { padding: 7px 16px; border-bottom: 1px solid #eaeef2; }
     tr.ms td { border-top: 2px solid #d0d7de; }
-    td.mod { font-weight: 600; border-right: 1px solid #d0d7de;
-             vertical-align: top; white-space: nowrap; }
+    td.mod { font-weight: 600; border-right: 1px solid #d0d7de; background: #fff;
+             vertical-align: top; white-space: nowrap; position: sticky; left: 0; z-index: 1; }
     td.art { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; }
     td.ver { text-align: center; font-family: 'SFMono-Regular', Consolas, monospace;
              font-size: 13px; }
