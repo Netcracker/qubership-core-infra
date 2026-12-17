@@ -1,15 +1,44 @@
+# Backport merged PRs from main using labels such as backport:lts/26.3 or backport:26.4.
+#
+# Usage in the consuming repository:
+#   on:
+#     pull_request:
+#       types: [closed, labeled]
+#       branches: [main]
+#   permissions: {}
+#   jobs:
+#     backport:
+#       permissions:
+#         contents: write
+#         pull-requests: write
+#       uses: Netcracker/qubership-core-infra/.github/workflows/generic-backport.yaml@<commit-sha>
+#       secrets:
+#         BACKPORT_TOKEN: ${{ secrets.BACKPORT_TOKEN }}  # Optional
+#
+# With GITHUB_TOKEN, enable "Allow GitHub Actions to create and approve pull requests"
+# under Settings > Actions > General. CI on the new PR may require approval.
+# To start CI automatically, pass a GitHub App installation token or fine-grained PAT
+# with contents and pull requests write access as BACKPORT_TOKEN.
+# Fork PRs normally receive a read-only GITHUB_TOKEN and no repository secrets.
+
 name: Backport
 
 on:
   workflow_call:
+    secrets:
+      BACKPORT_TOKEN:
+        description: Optional token for pushing backport branches and opening PRs
+        required: false
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   backport:
+    permissions:
+      contents: write
+      pull-requests: write
     if: >-
+      github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.merged &&
       (
         (github.event.action == 'closed' &&
@@ -27,11 +56,14 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           ref: main
+          token: ${{ secrets.BACKPORT_TOKEN || github.token }}
 
       - name: Cherry-pick and open pull requests
         id: backport
         uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
+          github_token: ${{ secrets.BACKPORT_TOKEN || github.token }}
+          pull_title: '${pull_title}'
           label_pattern: '^backport:((?!main$|-)[^\s]+)$'
           comment_style: ${{ github.event.action == 'closed' && 'summary' || 'legacy' }}
           experimental: '{"conflict_resolution":"draft_commit_conflicts"}'
