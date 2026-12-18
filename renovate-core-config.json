@@ -83,6 +83,11 @@
     "matchPackageNames" : [ "sigs.k8s.io/gateway-api" ],
     "allowedVersions" : "/^v?1\\.6\\./"
   }, {
+    "description" : "cert-manager 1.22 requires gateway-api 1.7.0. The gateway-api pin does not stop gomodTidy from rewriting that direct require when cert-manager is updated. Pin cert-manager to the 1.21 minor; patch updates inside 1.21 still come. Remove this rule when Gateway API 1.7 is accepted.",
+    "matchManagers" : [ "gomod" ],
+    "matchPackageNames" : [ "github.com/cert-manager/cert-manager" ],
+    "allowedVersions" : "/^v?1\\.21\\./"
+  }, {
     "description" : "k8s.io/api, apimachinery and client-go 0.38 switch managedfields to structured-merge-diff v7. gateway-api 1.7, cert-manager 1.22 and openshift/client-go still generate applyconfiguration against v6, so these three do not compile together with that release. Block the 0.38 minor; patch updates below it still come. Remove this rule when those clients publish a v7 build.",
     "matchManagers" : [ "gomod" ],
     "matchPackageNames" : [ "k8s.io/api", "k8s.io/apimachinery", "k8s.io/client-go" ],
