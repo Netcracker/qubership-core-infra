@@ -81,6 +81,13 @@ packageRules:
     matchPackageNames:
       - "sigs.k8s.io/gateway-api"
     allowedVersions: "/^v?1\\.6\\./"
+  - description: "k8s.io/api, apimachinery and client-go 0.38 switch managedfields to structured-merge-diff v7. gateway-api 1.7, cert-manager 1.22 and openshift/client-go still generate applyconfiguration against v6, so these three do not compile together with that release. Block the 0.38 minor; patch updates below it still come. Remove this rule when those clients publish a v7 build."
+    matchManagers: [ "gomod" ]
+    matchPackageNames:
+      - "k8s.io/api"
+      - "k8s.io/apimachinery"
+      - "k8s.io/client-go"
+    allowedVersions: "!/^v?0\\.38\\./"
 
 platform: "github"
 platformAutomerge: true
