@@ -1,3 +1,10 @@
+{% macro version_cell(ver, unrel, is_snap=False) %}
+{% if unrel %}
+<td class="ver{% if is_snap %} snap{% endif %} unreleased" title="{{ unrel.tooltip | e }}"><span>{{ ver }}</span>{% if unrel.compare_url %}<a class="unrel" href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">+{{ unrel.count }}</a>{% else %}<span class="unrel">+{{ unrel.count }}</span>{% endif %}</td>
+{% else %}
+<td class="ver{% if is_snap %} snap{% endif %}"><span>{{ ver }}</span></td>
+{% endif %}
+{% endmacro %}
 {% macro framework_cell(fw) %}
 {% if not fw %}
 <td class="miss">—</td>
@@ -16,9 +23,11 @@
         <th>Module</th>
         <th>Artifact</th>
         {% for branch in java.branches %}
-        <th class="ver">{{ branch }}<br><a class="dl" href="{{ java.export_prefix }}{{ branch.replace('/', '_') }}.txt" download>&#8595; export</a></th>
+        {% set branch_unrel = java.get('unreleased', {}).get(branch, {}) %}
+        <th class="ver{% if branch_unrel %} unreleased-th{% endif %}"{% if branch_unrel %} title="{{ branch_unrel | length }} module{{ '' if branch_unrel | length == 1 else 's' }} with unreleased commits"{% endif %}>{{ branch }}{% if branch_unrel %}<span class="unrel-hdr">{{ branch_unrel | length }}</span>{% endif %}<br><a class="dl" href="{{ java.export_prefix }}{{ branch.replace('/', '_') }}.txt" download>&#8595; export</a></th>
         {% endfor %}
-        <th class="ver snap-th">main<br><a class="dl" href="{{ java.export_prefix }}main_snapshot.txt" download>&#8595; export</a></th>
+        {% set main_unrel = java.get('main_unreleased', {}) %}
+        <th class="ver snap-th{% if main_unrel %} unreleased-th{% endif %}"{% if main_unrel %} title="{{ main_unrel | length }} module{{ '' if main_unrel | length == 1 else 's' }} with unreleased commits"{% endif %}>main{% if main_unrel %}<span class="unrel-hdr">{{ main_unrel | length }}</span>{% endif %}<br><a class="dl" href="{{ java.export_prefix }}main_snapshot.txt" download>&#8595; export</a></th>
       </tr>
     </thead>
     <tbody>
@@ -45,14 +54,14 @@
         {% for branch in java.branches %}
         {% set ver = java.versions.get(branch, {}).get(module) %}
         {% if ver and artifact in java.branch_artifacts.get(branch, {}).get(module, []) %}
-        <td class="ver"><span>{{ ver }}</span></td>
+        {{ version_cell(ver, java.get('unreleased', {}).get(branch, {}).get(module)) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
         {% endfor %}
         {% set snap = java.main_versions.get(module) %}
         {% if snap and artifact in java.main_artifacts.get(module, []) %}
-        <td class="ver snap"><span>{{ snap }}</span></td>
+        {{ version_cell(snap, java.get('main_unreleased', {}).get(module), is_snap=True) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
