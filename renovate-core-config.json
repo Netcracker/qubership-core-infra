@@ -205,11 +205,11 @@
   }, {
     "matchPackageNames" : [ "com.fasterxml.jackson.core:jackson-databind" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2.21.8$/"
+    "allowedVersions" : "/^2.21.9$/"
   }, {
     "matchPackageNames" : [ "org.postgresql:postgresql" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^42.7.14$/"
+    "allowedVersions" : "/^42.7.15$/"
   }, {
     "matchPackageNames" : [ "commons-io:commons-io" ],
     "groupName" : "maven",
@@ -217,7 +217,7 @@
   }, {
     "matchPackageNames" : [ "com.fasterxml.jackson.dataformat:jackson-dataformat-xml", "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2.21.8$/"
+    "allowedVersions" : "/^2.21.9$/"
   }, {
     "matchPackageNames" : [ "org.apache.httpcomponents.client5:httpclient5" ],
     "groupName" : "maven",
@@ -237,7 +237,7 @@
   }, {
     "matchPackageNames" : [ "org.springframework:spring-beans", "org.springframework:spring-web" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^7.0.11$/"
+    "allowedVersions" : "/^7.0.12$/"
   }, {
     "matchPackageNames" : [ "org.apache.kafka:kafka-clients", "org.apache.kafka:kafka-streams", "org.apache.kafka:kafka-streams-test-utils", "org.apache.kafka:kafka_2.13" ],
     "groupName" : "maven",
@@ -253,7 +253,7 @@
   }, {
     "matchPackageNames" : [ "com.fasterxml.jackson:jackson-bom" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2.21.8$/"
+    "allowedVersions" : "/^2.21.9$/"
   }, {
     "matchPackageNames" : [ "io.quarkus.platform:quarkus-bom", "io.quarkus.platform:quarkus-maven-plugin", "io.quarkus.platform:quarkus-operator-sdk-bom" ],
     "groupName" : "maven",
@@ -325,7 +325,7 @@
   }, {
     "matchPackageNames" : [ "org.springframework.data:spring-data-mongodb" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^5.1.3$/"
+    "allowedVersions" : "/^5.1.4$/"
   }, {
     "matchPackageNames" : [ "com.fasterxml:classmate" ],
     "groupName" : "maven",
@@ -373,7 +373,7 @@
   }, {
     "matchPackageNames" : [ "org.apache.logging.log4j:log4j-core", "org.apache.logging.log4j:log4j-slf4j-impl" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2.25.5$/"
+    "allowedVersions" : "/^2.25.6$/"
   }, {
     "matchPackageNames" : [ "org.apache.maven:maven-artifact", "org.apache.maven:maven-core", "org.apache.maven:maven-model", "org.apache.maven:maven-plugin-api" ],
     "groupName" : "maven",
@@ -409,7 +409,7 @@
   }, {
     "matchPackageNames" : [ "io.micrometer:micrometer-bom", "io.micrometer:micrometer-core", "io.micrometer:micrometer-registry-prometheus" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^1.17.3$/"
+    "allowedVersions" : "/^1.17.4$/"
   }, {
     "matchPackageNames" : [ "org.eclipse.jgit:org.eclipse.jgit" ],
     "groupName" : "maven",
@@ -421,7 +421,7 @@
   }, {
     "matchPackageNames" : [ "org.springframework.boot:spring-boot-dependencies", "org.springframework.boot:spring-boot-starter-parent" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^4.1.3$/"
+    "allowedVersions" : "/^4.1.4$/"
   }, {
     "matchPackageNames" : [ "org.junit.jupiter:junit-jupiter", "org.junit.jupiter:junit-jupiter-api", "org.junit.jupiter:junit-jupiter-engine", "org.junit.jupiter:junit-jupiter-params" ],
     "groupName" : "maven",
