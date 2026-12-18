@@ -69,15 +69,27 @@ version. Any branch column header (`lts/*` or `main`) that contains at least one
 highlighted in orange with the count of affected modules next to the branch name.
 
 - Hovering over the cell lists the unreleased commit subjects since the latest release tag (up to 20 commits).
-- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for single-module
-  repositories. For monorepo or subdirectory modules (where GitHub compare is repo-wide), it links directly to the
-  commit when there is one unreleased commit, or to the branch's path-scoped commit history for that module when there
-  are several.
+- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for modules at the
+  repository root (single-product Java repositories and root modules of Go repositories, including multi-module Go
+  repositories). For subdirectory modules (Java monorepo modules and Go subdirectory modules, where GitHub compare is
+  repo-wide), it links directly to the commit when there is one unreleased commit, or to the branch's path-scoped
+  commit history for that subdirectory when there are several.
 
-Commits that only touch non-runtime files — CI workflows (`.github/`, `.gitlab/`, `.circleci/`), documentation (`docs/`,
-`doc/`, `*.md`, `*.rst`, `*.adoc`), editor/linter configs, `renovate.json`, `.qubership/`, or `LICENSE`/`NOTICE` — are
-ignored. Automated Maven release bookkeeping commits (`[maven-release-plugin] prepare for next development iteration`
-and `switch inter-module deps to SNAPSHOT after release`) are also ignored.
+Commits that only touch non-runtime files are ignored (all path checks are case-insensitive):
+
+- **Directories at any depth:** `.github`, `.gitlab`, `.circleci`, `.vscode`, `.idea`, `.qubership`, `docs`, `doc`.
+- **File extensions:** `.md`, `.mdx`, `.rst`, `.adoc`.
+- **Filenames:** `.gitignore`, `.gitattributes`, `.editorconfig`, `.dockerignore`, `.travis.yml`, `Jenkinsfile`,
+  `renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, `CODEOWNERS`, `LICENSE`, `NOTICE`,
+  `sonar-project.properties`, `codecov.yml`, `.codecov.yml`.
+- **Filename prefixes:** `LICENSE.*`, `NOTICE.*`, `.markdownlint*`, `.yamllint*`, `.pre-commit-config*`, `.golangci*`,
+  `.checkstyle*`, `.sonar*`.
+
+Automated Maven release bookkeeping commits are also ignored:
+
+- `[maven-release-plugin] prepare for next development iteration`
+- `[maven-release-plugin] prepare release ...`
+- `switch inter-module deps to SNAPSHOT after release`
 
 The exported `.txt` version list files are unchanged and do not include unreleased counts.
 

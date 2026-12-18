@@ -149,13 +149,15 @@ from that branch:
   release` commit touching the module's root `pom.xml`.
 - **Commit collection:** `unreleased_commits()` runs `git log --no-merges --name-only <baseline>..<ref>` (scoped to
   `<module>/` for a set of libraries). It drops automated Maven release bookkeeping commits
-  (`is_release_bookkeeping()`) and commits whose changed files all match `is_non_runtime_path()` (CI workflows,
-  documentation, `renovate.json`, `.qubership/`, editor/linter configs, and license files).
+  (`is_release_bookkeeping()`: `[maven-release-plugin] prepare for next development iteration`, `[maven-release-plugin]
+  prepare release `, and `switch inter-module deps to SNAPSHOT after release`) and commits whose changed files all match
+  `is_non_runtime_path()` (case-insensitive match against `_NON_RUNTIME_DIRS` at any depth, `_NON_RUNTIME_EXTENSIONS`,
+  `_NON_RUNTIME_FILES`, and `_NON_RUNTIME_PREFIXES`).
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
-  remains, or `None` otherwise. The tooltip lists up to 20 commits. For single-module repositories, `compare_url` points
-  to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For monorepo or subdirectory modules, it points to
-  `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not
-  mixed into the view.
+  remains, or `None` otherwise. The tooltip lists up to 20 commits. For modules at the repository root (`subdir == ''`),
+  `compare_url` points to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For subdirectory modules
+  (`subdir != ''`, such as Java monorepo modules), it points to `/commit/<sha>` for a single commit or
+  `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not mixed into the view.
 
 ### Merging results and errors
 
@@ -223,29 +225,22 @@ When a module with a `/vN` suffix has no matching tag, its version on that branc
 (`not published yet`). A module without the suffix has no version in that case. A path without `/vN` accepts tags of
 any major version, because Go services release `v2.*` tags on paths without a suffix.
 
-When a tag is found, `_collect_one_go_repo()` also checks `unreleased_commits()` between that tag (`<subdir>/<tag>` for
-a subdirectory module) and `<ref>`, scoped to `<subdir>` and excluding nested subdirectory modules so commits in one
-module do not flag another.
-
 ### Unreleased commits
 
-For each module and branch, the script checks whether runtime commits were merged after the latest release reachable
-from that branch:
+When `_latest_semver_tag()` finds a tag for a module on `<ref>`, `_collect_one_go_repo()` checks whether runtime commits
+were merged after that tag:
 
-- **Release baseline:** `_latest_java_release_baseline()` looks up the latest release tag reachable from `<ref>` (from
-  `git tag --merged <ref> --sort=-version:refname`). In a set of libraries, it matches `<root-artifactId>-<digit>*`; in
-  a single product, it matches `v?<major>.<minor>*` (falling back to `<root-artifactId>-<digit>*`). When no matching tag
-  exists (for example, after an `artifactId` rename), it falls back to the latest `[maven-release-plugin] prepare
-  release` commit touching the module's root `pom.xml`.
-- **Commit collection:** `unreleased_commits()` runs `git log --no-merges --name-only <baseline>..<ref>` (scoped to
-  `<module>/` for a set of libraries). It drops automated Maven release bookkeeping commits
-  (`is_release_bookkeeping()`) and commits whose changed files all match `is_non_runtime_path()` (CI workflows,
-  documentation, `renovate.json`, `.qubership/`, editor/linter configs, and license files).
+- **Release baseline:** the tag returned by `_latest_semver_tag()`, prefixed with `<subdir>/` for a subdirectory module
+  (for example, `control-plane/v2.17.0`). Modules with `NOT_PUBLISHED` or no tag have no baseline and are not flagged.
+- **Commit collection:** `unreleased_commits()` runs `git log --no-merges --name-only <full_tag>..<ref>`, scoped to
+  `<subdir>` when non-empty, and passes nested subdirectory modules of the same repository as `exclude_subdirs` so
+  commits inside a nested module do not flag its parent module. It applies the same `is_release_bookkeeping()` and
+  `is_non_runtime_path()` filters as Java collection.
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
-  remains, or `None` otherwise. The tooltip lists up to 20 commits. For single-module repositories, `compare_url` points
-  to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For monorepo or subdirectory modules, it points to
-  `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not
-  mixed into the view.
+  remains, or `None` otherwise. For a root module (`subdir == ''`, including the root module of a multi-module Go
+  repository), `compare_url` points to `https://github.com/<org>/<repo>/compare/<full_tag>...<branch>`. For a
+  subdirectory module (`subdir != ''`), it points to `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>`
+  for multiple commits.
 
 ### Merging results and errors
 
@@ -363,8 +358,8 @@ the data of the four tabs (`None` for a tab without data), the generation time i
   other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks. A cell with
   `unknown` shows `unknown` with the `unknown` class (red). A cell with `conflict` gets the `conflict` class (red) and
   its `tooltip` as the `title` attribute. Version cells with unreleased commits get the `unreleased` class (soft orange
-  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view (or commit /
-  path history for monorepo and subdirectory modules). Column headers whose branch has at least one unreleased module
+  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view for root modules
+  (or commit / path history for subdirectory modules). Column headers whose branch has at least one unreleased module
   get the `unreleased-th` class and a count badge next to the branch name. The table header row and the leftmost
   Module/Repository column stay pinned while scrolling inside `.container`. The Go template
   shows `not published yet` with the `unpub` class (grey italics) in place of the usual version style.
