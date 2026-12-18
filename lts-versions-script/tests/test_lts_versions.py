@@ -388,11 +388,43 @@ class GenerateHtmlTest(unittest.TestCase):
             html,
         )
 
+    def test_unreleased_header_pluralizes_and_renders_span_fallback_without_compare_url(self):
+        java = {
+            'branches': ['lts/26.4'],
+            'modules': ['core-a', 'core-b'],
+            'artifacts': {'core-a': ['org.qubership:core-a'], 'core-b': ['org.qubership:core-b']},
+            'versions': {'lts/26.4': {'core-a': '1.0.3', 'core-b': '2.0.1'}},
+            'main_versions': {},
+            'branch_artifacts': {'lts/26.4': {'core-a': {'org.qubership:core-a'}, 'core-b': {'org.qubership:core-b'}}},
+            'main_artifacts': {},
+            'unreleased': {'lts/26.4': {
+                'core-a': {'count': 1, 'tooltip': '1 unreleased commit since tag:\nabc1234 fix: a', 'compare_url': None},
+                'core-b': {'count': 2, 'tooltip': '2 unreleased commits since tag:\ndef5678 fix: b', 'compare_url': None},
+            }},
+            'main_unreleased': {},
+            'framework_rows': [], 'frameworks': {}, 'main_frameworks': {}, 'export_prefix': 'java_libs_',
+        }
+        with tempfile.TemporaryDirectory() as out:
+            output = Path(out) / 'index.html'
+            lts.generate_html(java, None, None, None, output)
+            html = output.read_text(encoding='utf-8')
+        self.assertIn(
+            '<th class="ver unreleased-th" title="2 modules with unreleased commits">'
+            'lts/26.4<span class="unrel-hdr">2</span><br>',
+            html,
+        )
+        self.assertIn(
+            '<td class="ver unreleased" title="1 unreleased commit since tag:\nabc1234 fix: a">'
+            '<span>1.0.3</span><span class="unrel">+1</span></td>',
+            html,
+        )
+
 
 class NonRuntimePathTest(unittest.TestCase):
     def test_ci_docs_and_metadata_paths_are_non_runtime(self):
         for path in (
             '.github/workflows/ci.yaml',
+            './.github/workflows/ci.yaml',
             'docs/guide.png',
             'core-utils/doc/diagram.svg',
             'README.md',
@@ -408,6 +440,7 @@ class NonRuntimePathTest(unittest.TestCase):
     def test_code_build_and_test_paths_are_runtime(self):
         for path in (
             'core-utils/src/main/java/TlsUtils.java',
+            './src/Main.java',
             'core-utils/pom.xml',
             'go.mod',
             'Dockerfile',
@@ -422,14 +455,29 @@ class SummarizeUnreleasedTest(unittest.TestCase):
     def test_empty_commits_return_none(self):
         self.assertIsNone(lts.summarize_unreleased([], 'v1.0.0', 'Netcracker/repo', 'main'))
 
-    def test_tooltip_truncates_long_commit_lists_and_shortens_sha_baselines(self):
-        commits = [(f'{i:07x}', f'fix: change {i}') for i in range(25)]
+    def test_tooltip_truncates_at_twenty_commits_and_shortens_sha_baselines(self):
         sha = 'a' * 40
-        summary = lts.summarize_unreleased(commits, sha, 'Netcracker/repo', 'lts/26.4')
-        self.assertEqual(25, summary['count'])
-        self.assertTrue(summary['tooltip'].startswith('25 unreleased commits since aaaaaaa:\n'))
-        self.assertTrue(summary['tooltip'].endswith('\n... and 5 more'))
-        self.assertEqual(f'https://github.com/Netcracker/repo/compare/{sha}...lts/26.4', summary['compare_url'])
+        exact = lts.summarize_unreleased([(f'{i:07x}', f'fix: change {i}') for i in range(20)],
+                                         sha, 'Netcracker/repo', 'lts/26.4')
+        exact_lines = exact['tooltip'].splitlines()
+        self.assertEqual(20, exact['count'])
+        self.assertEqual(21, len(exact_lines))
+        self.assertEqual('20 unreleased commits since aaaaaaa:', exact_lines[0])
+        self.assertEqual('0000013 fix: change 19', exact_lines[-1])
+
+        over = lts.summarize_unreleased([(f'{i:07x}', f'fix: change {i}') for i in range(21)],
+                                        sha, 'Netcracker/repo', 'lts/26.4')
+        over_lines = over['tooltip'].splitlines()
+        self.assertEqual(21, over['count'])
+        self.assertEqual(22, len(over_lines))
+        self.assertEqual('21 unreleased commits since aaaaaaa:', over_lines[0])
+        self.assertEqual('... and 1 more', over_lines[-1])
+        self.assertEqual(f'https://github.com/Netcracker/repo/compare/{sha}...lts/26.4', over['compare_url'])
+
+    def test_missing_repo_or_branch_leaves_compare_url_none(self):
+        summary = lts.summarize_unreleased([('1' * 40, 'fix: one')], 'v1.0.0')
+        self.assertEqual(1, summary['count'])
+        self.assertIsNone(summary['compare_url'])
 
     def test_subdir_links_to_commit_for_single_change_and_path_history_for_multiple(self):
         one = lts.summarize_unreleased([('1' * 40, 'fix: one')], 'tag-1.0.0', 'Netcracker/repo', 'lts/26.4',
@@ -495,6 +543,67 @@ class JavaUnreleasedTest(LtsTestCase):
         self.assertIn('fix: handle null', data['main_unreleased']['svc']['tooltip'])
         self.assertEqual('https://github.com/Netcracker/svc/compare/4.2.8...main',
                          data['main_unreleased']['svc']['compare_url'])
+
+    def test_commit_touching_both_docs_and_source_is_counted_as_unreleased(self):
+        with tempfile.TemporaryDirectory() as root:
+            origin = new_origin(root, 'svc')
+            commit(origin, {'pom.xml': pom('svc', '1.0.0')}, message='[maven-release-plugin] prepare release 1.0.0')
+            git(origin, 'tag', '1.0.0')
+            commit(origin, {'pom.xml': pom('svc', '1.0.1-SNAPSHOT')},
+                   message='[maven-release-plugin] prepare for next development iteration')
+            git(origin, 'branch', 'lts/26.4')
+            commit(origin, {'README.md': 'updated\n', 'src/App.java': 'class App {}\n'},
+                   message='fix: update behavior and docs')
+
+            repo = clone(origin, root)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                data = lts._collect_java_from_clones('Java Services', ['Netcracker/svc'], [('Netcracker/svc', repo)])
+
+        self.assertEqual(1, data['main_unreleased']['svc']['count'])
+        self.assertIn('fix: update behavior and docs', data['main_unreleased']['svc']['tooltip'])
+
+    def test_java_falls_back_to_prepare_release_commit_and_artifact_id_tag_and_skips_versionless(self):
+        with tempfile.TemporaryDirectory() as root:
+            # 1) Untagged monorepo module falls back to prepare-release commit; non-SNAPSHOT version is skipped.
+            mono = new_origin(root, 'mono')
+            commit(mono, {
+                'core-a/pom.xml': pom('core-a-renamed', '1.0.3'),
+                'core-b/pom.xml': pom('core-b', '2.0.0'),
+            }, message='[maven-release-plugin] prepare release core-a-old-1.0.3')
+            commit(mono, {
+                'core-a/pom.xml': pom('core-a-renamed', '1.0.4-SNAPSHOT'),
+            }, message='[maven-release-plugin] prepare for next development iteration')
+            commit(mono, {
+                'core-a/src/A.java': 'class A {}\n',
+                'core-b/src/B.java': 'class B {}\n',
+            }, message='fix: after untagged release')
+            git(mono, 'branch', 'lts/26.4')
+
+            # 2) Single-product service with artifactId-prefixed tag (no bare semver tag).
+            svc = new_origin(root, 'svc')
+            commit(svc, {'pom.xml': pom('my-svc', '3.1.0')},
+                   message='[maven-release-plugin] prepare release my-svc-3.1.0')
+            git(svc, 'tag', 'my-svc-3.1.0')
+            commit(svc, {'pom.xml': pom('my-svc', '3.1.1-SNAPSHOT')},
+                   message='[maven-release-plugin] prepare for next development iteration')
+            commit(svc, {'src/Svc.java': 'class Svc {}\n'}, message='fix: service bug')
+            git(svc, 'branch', 'lts/26.4')
+
+            mono_repo = clone(mono, root)
+            svc_repo = clone(svc, root)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                mono_data = lts._collect_java_from_clones('Java Libs', ['Netcracker/mono'],
+                                                          [('Netcracker/mono', mono_repo)])
+                svc_data = lts._collect_java_from_clones('Java Services', ['Netcracker/svc'],
+                                                         [('Netcracker/svc', svc_repo)])
+
+        self.assertEqual(1, mono_data['unreleased']['lts/26.4']['core-a']['count'])
+        self.assertIn('fix: after untagged release', mono_data['unreleased']['lts/26.4']['core-a']['tooltip'])
+        self.assertNotIn('core-b', mono_data['unreleased']['lts/26.4'])
+
+        self.assertEqual(1, svc_data['unreleased']['lts/26.4']['svc']['count'])
+        self.assertEqual('https://github.com/Netcracker/svc/compare/my-svc-3.1.0...lts/26.4',
+                         svc_data['unreleased']['lts/26.4']['svc']['compare_url'])
 
 
 class GoUnreleasedTest(unittest.TestCase):

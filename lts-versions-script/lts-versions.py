@@ -141,7 +141,7 @@ def is_non_runtime_path(path):
 
 
 def is_release_bookkeeping(subject):
-    """Return True for automated post-release version-bump commits."""
+    """Return True for automated Maven release bookkeeping commits."""
     return subject.startswith(_RELEASE_BOOKKEEPING_PREFIXES)
 
 
@@ -808,7 +808,7 @@ def collect_go(tab, repos_file, token):
         return None
     print(f'Go: cloning {len(org_repos)} repositories...')
 
-    # results: {repo_name: [(module_path, branch_versions, main_version), ...]}
+    # results: {repo_name: [(module_path, branch_versions, main_version, branch_unreleased, main_unreleased), ...]}
     raw: dict[str, list] = {}
     with tempfile.TemporaryDirectory(prefix='go-repos-') as tmpdir:
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
