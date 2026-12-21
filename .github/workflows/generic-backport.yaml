@@ -1,0 +1,63 @@
+# Backport merged PRs from main using labels such as backport:lts/26.3 or backport:26.4.
+#
+# Usage in the consuming repository:
+#   on:
+#     pull_request:
+#       types: [closed, labeled]
+#       branches: [main]
+#   permissions: {}
+#   jobs:
+#     backport:
+#       permissions:
+#         contents: write
+#         pull-requests: write
+#       uses: Netcracker/qubership-core-infra/.github/workflows/generic-backport.yaml@<commit-sha>
+#
+# With GITHUB_TOKEN, enable "Allow GitHub Actions to create and approve pull requests"
+# under Settings > Actions > General. CI on the new PR may require approval.
+# Fork PRs normally receive a read-only GITHUB_TOKEN and no repository secrets.
+
+name: Backport
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  backport:
+    permissions:
+      contents: write
+      pull-requests: write
+    if: >-
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.merged &&
+      (
+        (github.event.action == 'closed' &&
+         contains(toJSON(github.event.pull_request.labels.*.name), '"backport:')) ||
+        (github.event.action == 'labeled' &&
+         startsWith(github.event.label.name, 'backport:'))
+      )
+    runs-on: ubuntu-latest
+    concurrency:
+      group: backport-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+
+    steps:
+      # Never check out the contributor's head in a privileged workflow.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: main
+
+      - name: Cherry-pick and open pull requests
+        id: backport
+        uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
+        with:
+          pull_title: '${pull_title}'
+          label_pattern: '^backport:((?!main$|-)[^\s]+)$'
+          comment_style: ${{ github.event.action == 'closed' && 'summary' || 'legacy' }}
+          experimental: '{"conflict_resolution":"draft_commit_conflicts"}'
+
+      - name: Fail if any backport failed
+        if: steps.backport.outputs.was_successful == 'false'
+        run: exit 1
