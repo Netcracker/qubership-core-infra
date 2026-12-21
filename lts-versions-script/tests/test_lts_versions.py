@@ -419,6 +419,38 @@ class GenerateHtmlTest(unittest.TestCase):
             html,
         )
 
+    def test_multi_commit_subdir_renders_popover_button_and_per_commit_links(self):
+        java = {
+            'branches': ['lts/26.3'],
+            'modules': ['core-a'],
+            'artifacts': {'core-a': ['org.qubership:a1', 'org.qubership:a2']},
+            'versions': {'lts/26.3': {'core-a': '6.1.14'}},
+            'main_versions': {},
+            'branch_artifacts': {'lts/26.3': {'core-a': {'org.qubership:a1', 'org.qubership:a2'}}},
+            'main_artifacts': {},
+            'unreleased': {'lts/26.3': {'core-a': {
+                'count': 2,
+                'header': '2 unreleased commits since core-a-6.1.14',
+                'tooltip': '2 unreleased commits since core-a-6.1.14:\n1111111 fix: one\n2222222 fix: two',
+                'compare_url': 'https://github.com/Netcracker/libs/commits/lts/26.3/core-a?since=2026-10-15',
+                'commits': [
+                    {'sha': '1111111', 'subject': 'fix: one', 'url': 'https://github.com/Netcracker/libs/commit/1111111'},
+                    {'sha': '2222222', 'subject': 'fix: two', 'url': 'https://github.com/Netcracker/libs/commit/2222222'},
+                ],
+            }}},
+            'main_unreleased': {},
+            'framework_rows': [], 'frameworks': {}, 'main_frameworks': {}, 'export_prefix': 'java_libs_',
+        }
+        with tempfile.TemporaryDirectory() as out:
+            output = Path(out) / 'index.html'
+            lts.generate_html(java, None, None, None, output)
+            html = output.read_text(encoding='utf-8')
+        self.assertEqual(2, html.count('<button type="button" class="unrel" popovertarget="java_libs_m1-c1">+2</button>'))
+        self.assertEqual(1, html.count('<div id="java_libs_m1-c1" popover class="unrel-pop">'))
+        self.assertIn('href="https://github.com/Netcracker/libs/commit/1111111"', html)
+        self.assertIn('href="https://github.com/Netcracker/libs/commit/2222222"', html)
+        self.assertIn('href="https://github.com/Netcracker/libs/commits/lts/26.3/core-a?since=2026-10-15"', html)
+
 
 class NonRuntimePathTest(unittest.TestCase):
     def test_ci_docs_and_metadata_paths_are_non_runtime(self):
@@ -479,13 +511,21 @@ class SummarizeUnreleasedTest(unittest.TestCase):
         self.assertEqual(1, summary['count'])
         self.assertIsNone(summary['compare_url'])
 
-    def test_subdir_links_to_commit_for_single_change_and_path_history_for_multiple(self):
+    def test_subdir_links_to_commit_for_single_change_and_popover_with_since_for_multiple(self):
         one = lts.summarize_unreleased([('1' * 40, 'fix: one')], 'tag-1.0.0', 'Netcracker/repo', 'lts/26.4',
                                        subdir='core-a')
         self.assertEqual(f'https://github.com/Netcracker/repo/commit/{"1" * 40}', one['compare_url'])
+        self.assertNotIn('commits', one)
         two = lts.summarize_unreleased([('1' * 40, 'fix: one'), ('2' * 40, 'fix: two')],
-                                       'tag-1.0.0', 'Netcracker/repo', 'lts/26.4', subdir='core-a')
-        self.assertEqual('https://github.com/Netcracker/repo/commits/lts/26.4/core-a', two['compare_url'])
+                                       'tag-1.0.0', 'Netcracker/repo', 'lts/26.4', subdir='core-a',
+                                       since_date='2026-10-15')
+        self.assertEqual('https://github.com/Netcracker/repo/commits/lts/26.4/core-a?since=2026-10-15',
+                         two['compare_url'])
+        self.assertEqual('2 unreleased commits since tag-1.0.0', two['header'])
+        self.assertEqual([
+            {'sha': '1111111', 'subject': 'fix: one', 'url': f'https://github.com/Netcracker/repo/commit/{"1" * 40}'},
+            {'sha': '2222222', 'subject': 'fix: two', 'url': f'https://github.com/Netcracker/repo/commit/{"2" * 40}'},
+        ], two['commits'])
 
 
 class JavaUnreleasedTest(LtsTestCase):

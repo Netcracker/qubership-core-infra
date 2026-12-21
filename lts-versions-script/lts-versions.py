@@ -209,19 +209,25 @@ def unreleased_commits(repo, baseline, ref, subdir='', exclude_subdirs=()):
     return commits
 
 
-def summarize_unreleased(commits, baseline, org_repo='', branch='', subdir=''):
+def _commit_date(repo, ref):
+    return git_text(repo, 'log', '-1', '--format=%cs', ref).strip()
+
+
+def summarize_unreleased(commits, baseline, org_repo='', branch='', subdir='', since_date=''):
     """Build template metadata for a cell with unreleased commits, or None when clean."""
     if not commits:
         return None
     label = baseline[:7] if _SHA_RE.match(baseline) else baseline
     noun = 'commit' if len(commits) == 1 else 'commits'
-    lines = [f'{len(commits)} unreleased {noun} since {label}:']
+    header = f'{len(commits)} unreleased {noun} since {label}'
+    lines = [f'{header}:']
     for sha, subject in commits[:_MAX_UNRELEASED_TOOLTIP_COMMITS]:
         lines.append(f'{sha[:7]} {subject}')
     remaining = len(commits) - _MAX_UNRELEASED_TOOLTIP_COMMITS
     if remaining > 0:
         lines.append(f'... and {remaining} more')
     compare_url = None
+    commit_links = None
     if org_repo and branch:
         head_ref = urllib.parse.quote(branch, safe='/')
         if subdir:
@@ -229,11 +235,20 @@ def summarize_unreleased(commits, baseline, org_repo='', branch='', subdir=''):
                 compare_url = f'https://github.com/{org_repo}/commit/{commits[0][0]}'
             else:
                 path_ref = urllib.parse.quote(subdir, safe='/')
-                compare_url = f'https://github.com/{org_repo}/commits/{head_ref}/{path_ref}'
+                query = f'?since={since_date}' if since_date else ''
+                compare_url = f'https://github.com/{org_repo}/commits/{head_ref}/{path_ref}{query}'
+                commit_links = [
+                    {'sha': sha[:7], 'subject': subject, 'url': f'https://github.com/{org_repo}/commit/{sha}'}
+                    for sha, subject in commits
+                ]
         else:
             base_ref = urllib.parse.quote(baseline, safe='/')
             compare_url = f'https://github.com/{org_repo}/compare/{base_ref}...{head_ref}'
-    return {'count': len(commits), 'tooltip': '\n'.join(lines), 'compare_url': compare_url}
+    result = {'count': len(commits), 'tooltip': '\n'.join(lines), 'compare_url': compare_url}
+    if commit_links:
+        result['header'] = header
+        result['commits'] = commit_links
+    return result
 
 
 # ── Java ─────────────────────────────────────────────────────────────────────
@@ -509,7 +524,9 @@ def _collect_monorepo(repo, ref, all_paths, raw_version, problems, org_repo='', 
             baseline = _latest_java_release_baseline(
                 repo, ref, merged_tags, artifact_id=root_artifact_ids.get(module), subdir=module)
             commits = unreleased_commits(repo, baseline, ref, subdir=module)
-            d['unreleased'] = summarize_unreleased(commits, baseline, org_repo=org_repo, branch=branch, subdir=module)
+            since_date = _commit_date(repo, baseline) if len(commits) > 1 and baseline else ''
+            d['unreleased'] = summarize_unreleased(
+                commits, baseline, org_repo=org_repo, branch=branch, subdir=module, since_date=since_date)
         else:
             d['unreleased'] = None
     return data
@@ -751,8 +768,10 @@ def _collect_one_go_repo(tab, org_repo, token, tmpdir):
                             if s != subdir and (not subdir or s.startswith(subdir + '/'))
                         )
                         commits = unreleased_commits(repo, full_tag, ref, subdir=subdir, exclude_subdirs=exclude)
+                        since_date = _commit_date(repo, full_tag) if subdir and len(commits) > 1 else ''
                         unrel = summarize_unreleased(
-                            commits, full_tag, org_repo=org_repo, branch=branch_name, subdir=subdir)
+                            commits, full_tag, org_repo=org_repo, branch=branch_name,
+                            subdir=subdir, since_date=since_date)
                     found.append((subdir, module_path, tag, unrel))
             except subprocess.CalledProcessError:
                 print(f'  WARNING: failed to read branch {branch_name} of {org_repo}', file=sys.stderr)

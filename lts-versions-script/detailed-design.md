@@ -156,8 +156,9 @@ from that branch:
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
   remains, or `None` otherwise. The tooltip lists up to 20 commits. For modules at the repository root (`subdir == ''`),
   `compare_url` points to `https://github.com/<org>/<repo>/compare/<baseline>...<branch>`. For subdirectory modules
-  (`subdir != ''`, such as Java monorepo modules), it points to `/commit/<sha>` for a single commit or
-  `/commits/<branch>/<subdir>` for multiple commits so unrelated modules are not mixed into the view.
+  (`subdir != ''`, such as Java monorepo modules), a single commit points to `/commit/<sha>`, while multiple commits
+  also populate `header` and `commits` (each linking to `/commit/<sha>`) for a native HTML popover, with `compare_url`
+  pointing to `/commits/<branch>/<subdir>?since=<YYYY-MM-DD>` as the popover's footer link.
 
 ### Merging results and errors
 
@@ -239,8 +240,9 @@ were merged after that tag:
 - **Summary:** `summarize_unreleased()` builds `{'count', 'tooltip', 'compare_url'}` when at least one runtime commit
   remains, or `None` otherwise. For a root module (`subdir == ''`, including the root module of a multi-module Go
   repository), `compare_url` points to `https://github.com/<org>/<repo>/compare/<full_tag>...<branch>`. For a
-  subdirectory module (`subdir != ''`), it points to `/commit/<sha>` for a single commit or `/commits/<branch>/<subdir>`
-  for multiple commits.
+  subdirectory module (`subdir != ''`), a single commit points to `/commit/<sha>`, while multiple commits populate
+  `header` and `commits` for the native HTML popover, with `compare_url` pointing to
+  `/commits/<branch>/<subdir>?since=<YYYY-MM-DD>`.
 
 ### Merging results and errors
 
@@ -358,8 +360,9 @@ the data of the four tabs (`None` for a tab without data), the generation time i
   other cells. It opens the table with one row per entry of `framework_rows`, grouped as Frameworks. A cell with
   `unknown` shows `unknown` with the `unknown` class (red). A cell with `conflict` gets the `conflict` class (red) and
   its `tooltip` as the `title` attribute. Version cells with unreleased commits get the `unreleased` class (soft orange
-  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view for root modules
-  (or commit / path history for subdirectory modules). Column headers whose branch has at least one unreleased module
+  background), the commit list as `title`, and a clickable `+N` badge linking to GitHub's compare view for root modules,
+  `/commit/<sha>` for a single commit in a subdirectory module, or a native HTML `popover` listing the exact per-commit
+  links for multiple commits in a subdirectory module. Column headers whose branch has at least one unreleased module
   get the `unreleased-th` class and a count badge next to the branch name. The table header row and the leftmost
   Module/Repository column stay pinned while scrolling inside `.container`. The Go template
   shows `not published yet` with the `unpub` class (grey italics) in place of the usual version style.

@@ -72,8 +72,9 @@ highlighted in orange with the count of affected modules next to the branch name
 - Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for modules at the
   repository root (single-product Java repositories and root modules of Go repositories, including multi-module Go
   repositories). For subdirectory modules (Java monorepo modules and Go subdirectory modules, where GitHub compare is
-  repo-wide), it links directly to the commit when there is one unreleased commit, or to the branch's path-scoped
-  commit history for that subdirectory when there are several.
+  repo-wide), it links directly to the commit when there is one unreleased commit, or opens an inline popover listing
+  only the exact unreleased commits (each linking to its GitHub commit page, with a footer link to the date-filtered
+  path history) when there are several.
 
 Commits that only touch non-runtime files are ignored (all path checks are case-insensitive):
 

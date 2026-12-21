@@ -1,8 +1,17 @@
-{% macro version_cell(ver, unrel, is_snap=False) %}
+{% macro version_cell(ver, unrel, is_snap=False, pop_id='') %}
 {% if unrel %}
-<td class="ver{% if is_snap %} snap{% endif %} unreleased" title="{{ unrel.tooltip | e }}"><span>{{ ver }}</span>{% if unrel.compare_url %}<a class="unrel" href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">+{{ unrel.count }}</a>{% else %}<span class="unrel">+{{ unrel.count }}</span>{% endif %}</td>
+<td class="ver{% if is_snap %} snap{% endif %} unreleased" title="{{ unrel.tooltip | e }}"><span>{{ ver }}</span>{% if unrel.commits %}<button type="button" class="unrel" popovertarget="{{ pop_id }}">+{{ unrel.count }}</button>{% elif unrel.compare_url %}<a class="unrel" href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">+{{ unrel.count }}</a>{% else %}<span class="unrel">+{{ unrel.count }}</span>{% endif %}</td>
 {% else %}
 <td class="ver{% if is_snap %} snap{% endif %}"><span>{{ ver }}</span></td>
+{% endif %}
+{% endmacro %}
+{% macro unreleased_popover(unrel, pop_id) %}
+{% if unrel and unrel.commits %}
+<div id="{{ pop_id }}" popover class="unrel-pop">
+  <div class="unrel-pop-hd"><span>{{ unrel.header | e }}</span><button type="button" class="unrel-pop-close" popovertarget="{{ pop_id }}" popovertargetaction="hide" aria-label="Close">&times;</button></div>
+  <ul class="unrel-pop-list">{% for c in unrel.commits %}<li><a href="{{ c.url | e }}" target="_blank" rel="noopener"><code>{{ c.sha }}</code><span>{{ c.subject | e }}</span></a></li>{% endfor %}</ul>
+  {% if unrel.compare_url %}<div class="unrel-pop-ft"><a href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">View path history on GitHub &rarr;</a></div>{% endif %}
+</div>
 {% endif %}
 {% endmacro %}
 {% macro framework_cell(fw) %}
@@ -44,6 +53,7 @@
       </tr>
       {% endfor %}
       {% for module in java.modules %}
+      {% set mod_idx = loop.index %}
       {% set module_artifacts = java.artifacts[module] %}
       {% for artifact in module_artifacts %}
       <tr{% if loop.first %} class="ms"{% endif %}>
@@ -54,14 +64,14 @@
         {% for branch in java.branches %}
         {% set ver = java.versions.get(branch, {}).get(module) %}
         {% if ver and artifact in java.branch_artifacts.get(branch, {}).get(module, []) %}
-        {{ version_cell(ver, java.get('unreleased', {}).get(branch, {}).get(module)) }}
+        {{ version_cell(ver, java.get('unreleased', {}).get(branch, {}).get(module), pop_id=java.export_prefix ~ 'm' ~ mod_idx ~ '-c' ~ loop.index) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
         {% endfor %}
         {% set snap = java.main_versions.get(module) %}
         {% if snap and artifact in java.main_artifacts.get(module, []) %}
-        {{ version_cell(snap, java.get('main_unreleased', {}).get(module), is_snap=True) }}
+        {{ version_cell(snap, java.get('main_unreleased', {}).get(module), is_snap=True, pop_id=java.export_prefix ~ 'm' ~ mod_idx ~ '-main') }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
@@ -70,4 +80,11 @@
       {% endfor %}
     </tbody>
   </table>
+  {% for module in java.modules %}
+  {% set mod_idx = loop.index %}
+  {% for branch in java.branches %}
+  {{ unreleased_popover(java.get('unreleased', {}).get(branch, {}).get(module), java.export_prefix ~ 'm' ~ mod_idx ~ '-c' ~ loop.index) }}
+  {% endfor %}
+  {{ unreleased_popover(java.get('main_unreleased', {}).get(module), java.export_prefix ~ 'm' ~ mod_idx ~ '-main') }}
+  {% endfor %}
 </div>
