@@ -1,0 +1,4 @@
+{
+  "$comment": "Active quarterly release line (YY.Q) read from this repository's main branch for main code drops in qubership-core-java-libs (tags YY.Q-M<N>, or YY.Q.0 when ltsRelease is true). Bump on main (for example, 27.1 -> 27.2) after cutting a quarterly LTS branch; lts/YY.Q drops derive YY.Q from the branch name.",
+  "line": "27.1"
+}

@@ -1,4 +1,18 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-workflow.json
+#
+# After maven-bulk-release-cli tags each module, this workflow publishes one
+# aggregated GitHub Release on qubership-core-java-libs (tag YY.Q-M<N> on main,
+# YY.Q.0 on main when ltsRelease is true, YY.Q.<N> on lts/YY.Q). Skipped on dry-run.
+#
+# Recovery if "Publish code-drop GitHub Release" fails after maven-bulk-release-cli:
+#   Do NOT click "Re-run job" (that re-runs maven-bulk-release-cli and publishes
+#   new module versions). Download gavs.txt and graph.dot from this run's artifacts,
+#   make a full clone of qubership-core-java-libs with tags, and run (add
+#   --lts-release if the original run had ltsRelease=true):
+#     GH_TOKEN=<token-with-contents-write> PYTHONPATH=.github/scripts python3 -m java_libs_drop_release \
+#       --repo Netcracker/qubership-core-java-libs --branch <branch> \
+#       --clone-dir <full-clone-dir> --gavs-file <gavs.txt> --graph-file <graph.dot> \
+#       --release-line-file .qubership/release-line.json --workflow-run-url <run-url>
 
 name: "Maven bulk release of monorepo core libs"
 run-name: Maven bulk release of monorepo core-libs [${{ inputs.branch }}] [module:${{ inputs.moduleToRelease }}] [dry-run:${{ inputs.dryRun }}] by @${{ github.actor }}'
@@ -53,6 +67,10 @@ on:
           - minor
           - major
         default: patch
+      ltsRelease:
+        description: "Quarterly LTS cut on main (tags release as YY.Q.0; main only)"
+        type: boolean
+        default: false
       skipTest:
         description: "skip tests"
         type: boolean
@@ -91,6 +109,26 @@ jobs:
         with:
           ref: "main"
           token: '${{ secrets.GH_ACCESS_TOKEN }}'
+
+      - name: "Validate code-drop release inputs"
+        if: ${{ !inputs.dryRun }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+          LTS_RELEASE: ${{ inputs.ltsRelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          preflight_args=(
+            --preflight
+            --repo Netcracker/qubership-core-java-libs
+            --branch "${BRANCH}"
+            --release-line-file .qubership/release-line.json
+          )
+          if [ "${LTS_RELEASE}" = "true" ]; then
+            preflight_args+=(--lts-release)
+          fi
+          PYTHONPATH=.github/scripts python3 -m java_libs_drop_release "${preflight_args[@]}"
 
       - name: "Download GAVs from another release workflow(s)"
         id: download-gavs
@@ -269,3 +307,38 @@ jobs:
         with:
           name: logs
           path: /tmp/logs/
+
+      - name: "Publish code-drop GitHub Release"
+        if: ${{ !inputs.dryRun }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+          LTS_RELEASE: ${{ inputs.ltsRelease }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          clone_dir="/tmp/qubership-core-java-libs"
+          rm -rf "${clone_dir}"
+          gh auth setup-git --hostname github.com
+          git clone --branch "${BRANCH}" \
+            "https://github.com/Netcracker/qubership-core-java-libs.git" \
+            "${clone_dir}"
+          git -C "${clone_dir}" fetch --tags
+          release_args=(
+            --repo Netcracker/qubership-core-java-libs
+            --branch "${BRANCH}"
+            --clone-dir "${clone_dir}"
+            --gavs-file /tmp/gavs.txt
+            --graph-file /tmp/graph.dot
+            --release-line-file .qubership/release-line.json
+            --workflow-run-url "${WORKFLOW_RUN_URL}"
+            --output-dir /tmp/java-libs-drop-release
+          )
+          if [ "${LTS_RELEASE}" = "true" ]; then
+            release_args+=(--lts-release)
+          fi
+          PYTHONPATH=.github/scripts python3 -m java_libs_drop_release "${release_args[@]}" || {
+            echo "::error::Code-drop GitHub Release failed after Maven release. Do NOT re-run this job; recover manually with gavs.txt and graph.dot artifacts (see .github/scripts/java_libs_drop_release/README.md)."
+            exit 1
+          }
