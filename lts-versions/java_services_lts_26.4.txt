@@ -1,5 +1,5 @@
-com.netcracker.core:core-operator:3.3.9
-com.netcracker.core:core-operator-parent:3.3.9
+com.netcracker.core:core-operator:3.3.10
+com.netcracker.core:core-operator-parent:3.3.10
 com.netcracker.cloud:config-server-aggregator:4.2.8
 com.netcracker.cloud:config-server-app:4.2.8
 com.netcracker.cloud:config-server-core:4.2.8
