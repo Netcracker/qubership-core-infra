@@ -1,3 +1,13 @@
+---
+migration: required
+audience:
+  - consumers
+applies_to:
+  - github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client
+  - github.com/netcracker/qubership-core-lib-go-dbaas-mongo-client
+  - github.com/netcracker/qubership-core-lib-go-dbaas-opensearch-client
+---
+
 # DBaaS Go clients: Cassandra v4, MongoDB v4, and OpenSearch v6
 
 Three DBaaS Go clients raised a major version because the driver they return is incompatible with code written
