@@ -39,15 +39,15 @@ Take LTS membership and target versions only from these sources. Library tags, M
   incomplete.
 - **Source release not named.** A list holds only the latest version of each library in that LTS, so compare major
   and minor versions only. For each Cloud Core dependency, take the newest LTS whose listed version is at or below the
-  service's; the oldest of these is the source. If no LTS qualifies for a dependency, the source is older than every
-  list; ask the user. Confirm the source with the user.
+  service's; the oldest of these is the source. If no LTS qualifies for a dependency, ask the user. Confirm the source
+  with the user before making changes.
 - **A new Go major version can be listed as `not published yet`.** The list then has no row for the old path either.
   Keep the service's current module path and version. Report that migration of this dependency is blocked until
   the new major is published.
 - **Cloud Core BOMs are on the Java lists too.** For libraries managed by an imported Cloud Core BOM, update the BOM.
   Explicit library versions and local `dependencyManagement` overrides can prevent the BOM bump from updating
-  libraries. Align overrides with the target list or remove redundant ones, then verify the resolved Cloud Core
-  versions.
+  libraries. Remove overrides that are not newer than the target list or align them with it, then verify the resolved
+  Cloud Core versions.
 - **Java version lists do not verify artifact publication.** If a listed version fails to resolve, report it as
   unresolved; do not substitute another version.
 
@@ -56,9 +56,13 @@ Take LTS membership and target versions only from these sources. Library tags, M
 Keep dependencies already newer than the target.
 
 Read the notes for every release after the source through the target: for 26.3 to 27.1, read 26.4 and 27.1.
-Apply notes concerning the service or its libraries, including changes outside the code, such as Helm charts, even
-when the build passes. Notes start at 26.3; earlier releases have none, and releases since 26.3 without breaking
-changes have no folder. Apply framework guides when the migration changes the framework's major or minor version.
+A note can apply without naming the service: check its content against the service's libraries, code, and Helm chart.
+Apply changes outside the code too, even when the build passes. Notes start at 26.3; earlier releases have none, and
+releases since 26.3 without breaking changes have no folder.
+
+Where the service sets a Spring Boot, Spring Framework, or Quarkus version, update it to the target LTS too: the Cloud
+Core BOMs do not manage these versions. Apply framework guides when the migration changes the framework's major or
+minor version.
 
 Without a guide, make only mechanical changes whose mapping is unambiguous from the target lists and service code,
 such as Go `/vN` import updates with unchanged package layout and APIs. When a change requires assumptions about
