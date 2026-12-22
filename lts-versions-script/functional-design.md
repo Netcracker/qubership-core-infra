@@ -61,6 +61,39 @@ The value `not published yet` appears only for Go modules and is described below
 
 The Java Libs table opens with the **Frameworks** rows, described in [Framework versions](#framework-versions).
 
+## Unreleased commits
+
+To help spot release-line drift (for example, a bugfix PR merged to an LTS branch or `main` that has not been released
+yet), a cell with unreleased runtime commits is highlighted in orange and shows an inline `+N` badge next to the
+version. Any branch column header (`lts/*` or `main`) that contains at least one module with unreleased commits is also
+highlighted in orange with the count of affected modules next to the branch name.
+
+- Hovering over the cell lists the unreleased commit subjects since the latest release tag (up to 20 commits).
+- Clicking the `+N` badge opens the GitHub compare view between that release tag and the branch for modules at the
+  repository root (single-product Java repositories and root modules of Go repositories, including multi-module Go
+  repositories). For subdirectory modules (Java monorepo modules and Go subdirectory modules, where GitHub compare is
+  repo-wide), it links directly to the commit when there is one unreleased commit, or opens an inline popover listing
+  only the exact unreleased commits (each linking to its GitHub commit page, with a footer link to the date-filtered
+  path history) when there are several.
+
+Commits that only touch non-runtime files are ignored (all path checks are case-insensitive):
+
+- **Directories at any depth:** `.github`, `.gitlab`, `.circleci`, `.vscode`, `.idea`, `.qubership`, `docs`, `doc`.
+- **File extensions:** `.md`, `.mdx`, `.rst`, `.adoc`.
+- **Filenames:** `.gitignore`, `.gitattributes`, `.editorconfig`, `.dockerignore`, `.travis.yml`, `Jenkinsfile`,
+  `renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, `CODEOWNERS`, `LICENSE`, `NOTICE`,
+  `sonar-project.properties`, `codecov.yml`, `.codecov.yml`.
+- **Filename prefixes:** `LICENSE.*`, `NOTICE.*`, `.markdownlint*`, `.yamllint*`, `.pre-commit-config*`, `.golangci*`,
+  `.checkstyle*`, `.sonar*`.
+
+Automated Maven release bookkeeping commits are also ignored:
+
+- `[maven-release-plugin] prepare for next development iteration`
+- `[maven-release-plugin] prepare release ...`
+- `switch inter-module deps to SNAPSHOT after release`
+
+The exported `.txt` version list files are unchanged and do not include unreleased counts.
+
 ## Which version is shown
 
 ### Java
