@@ -137,7 +137,7 @@ To see a fail without failing the check:
 
 | Input | Default | Effect |
 |---|---|---|
-| `comment` | `true` | two sticky comments, never on a fork. **Dependency gate** (`<!-- dependency-gate -->`) is created when the change brings a new warn or fail and updated afterwards. **Consumers** (`<!-- dependency-gate-consumers -->`) is its own comment: the fail fact and a link to the run. A later run whose verdict is not fail deletes it. `false` leaves the job summary and the annotations. |
+| `comment` | `true` | two sticky comments, never on a fork. **Dependency gate** (`<!-- dependency-gate -->`) is created when the change brings a new warn or fail. A later run deletes the previous comment and posts a new one, so it sits at the end of the thread. A later run with no new warn or fail does that only when a comment already exists. **Consumers** (`<!-- dependency-gate-consumers -->`) is its own comment: the fail fact and a link to the run. A later fail deletes the previous comment and posts a new one. A later run whose verdict is not fail deletes it. `false` leaves the job summary and the annotations. |
 | `consumers` | `true` | `false` turns the Consumers check off. The list itself stays in `.github/repos.json`. |
 | `dry-run` | `false` | a new fail does not fail the check. The summary and the comment add `Warning: dry run. The check stays green.` and show the same findings. |
 | secret `MAVEN_TOKEN` | the workflow token | read-only token (`read:packages`) when the workflow token cannot read the release-cli package. |

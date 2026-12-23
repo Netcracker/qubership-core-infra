@@ -48,7 +48,7 @@ outputs:
     description: "evaluate: pass | warn | fail"
     value: ${{ steps.evaluate.outputs.verdict }}
   comment:
-    description: "evaluate: post creates or replaces the sticky comment, update refreshes one that already exists, delete removes it"
+    description: "evaluate: post creates the sticky comment, update replaces one that already exists, delete removes it"
     value: ${{ steps.evaluate.outputs.comment }}
   maven:
     description: "detect: true when the Maven adapter has something to check"

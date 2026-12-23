@@ -296,19 +296,36 @@ jobs:
             ${{ needs.detect.result != 'success' && format('detect={0}', needs.detect.result) || '' }}
             go-library=${{ needs.go-library.result }}
 
+      # recreate and only_update cannot both be true. A later run with no new warn or fail
+      # drops the previous comment first, and posts a new one only when that comment existed.
+      - name: Drop previous pull request comment
+        if: >-
+          (success() || failure()) &&
+          inputs.comment &&
+          steps.report.outputs.comment == 'update' &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        id: drop-comment
+        continue-on-error: true
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: dependency-gate
+          delete: true
+
       - name: Pull request comment
         if: >-
           (success() || failure()) &&
           inputs.comment &&
-          steps.report.outputs.comment != '' &&
           github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          (steps.report.outputs.comment == 'post' ||
+           (steps.report.outputs.comment == 'update' && steps.drop-comment.outputs.previous_comment_id != ''))
         continue-on-error: true
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: dependency-gate
           path: ${{ runner.temp }}/dependency-gate/comment.md
-          only_update: ${{ steps.report.outputs.comment == 'update' }}
+          recreate: true
 
       - name: Upload report
         if: ${{ always() }}
@@ -321,7 +338,8 @@ jobs:
   consumers:
     # the second check Renovate waits for. It starts when the Go consumer job finishes, not when Dependency gate does.
     # A skipped dry-run still reports: the summary names why nobody was planned.
-    # Its sticky comment is separate: the fail fact and the run link. A later run that does not fail deletes it.
+    # Its sticky comment is separate: the fail fact and the run link. A later fail posts a new one.
+    # A later run that does not fail deletes it.
     name: Consumers
     needs: [go-consumers]
     if: ${{ !cancelled() && needs.go-consumers.result != 'skipped' }}
@@ -371,6 +389,7 @@ jobs:
           header: dependency-gate-consumers
           path: ${{ runner.temp }}/dependency-gate-consumers/comment.md
           delete: ${{ steps.report.outputs.comment == 'delete' }}
+          recreate: ${{ steps.report.outputs.comment == 'post' }}
 
       - name: Upload report
         if: ${{ always() }}
