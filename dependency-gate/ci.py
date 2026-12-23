@@ -3,13 +3,15 @@
 
     ci.py maven-plan       CONFIG              -> GITHUB_OUTPUT consumers
     ci.py maven-install    SETTINGS, RAW_SUFFIX, repo/  -> $RUNNER_TEMP/m2-head.tgz
+    ci.py go-release-plan  CONFIG, CALLER, HEAD_REPO, HEAD_REF -> GITHUB_OUTPUT repositories, release-from, skip
+    ci.py go-release-result EXIT_CODE, LOG, OUT
     ci.py adapter-error    OUT, FILE, REASON, ADAPTER, ECOSYSTEM
     ci.py detect           REPO_DIR, CONSUMERS
     ci.py evaluate         REPO_DIR, FINDINGS_DIR, EXPECT, OUT_DIR, COMMENT, COMMENT_NOTE, GATE_REF, DRY_RUN
 
-detect and evaluate run the gate binary built beside them. adapter-error writes its
-findings file through findings.py.
+detect and evaluate run policy.py. adapter-error writes its findings file through findings.py.
 """
+import json
 import os
 import re
 import shutil
@@ -30,6 +32,8 @@ def main():
     commands = {
         "maven-plan": maven_plan,
         "maven-install": maven_install,
+        "go-release-plan": go_release_plan,
+        "go-release-result": go_release_result,
         "adapter-error": adapter_error,
         "detect": detect,
         "evaluate": evaluate,
@@ -99,6 +103,76 @@ def pack_installed(dest, archive):
             tar.add(dest / rel, arcname=rel)
 
 
+def github_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT")
+    line = f"{name}={value}\n"
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(line)
+    else:
+        sys.stdout.write(line)
+
+
+def go_release_plan():
+    """Repositories of the Go release list. The caller is checked out from the pull request branch."""
+    config = json.loads(os.environ.get("CONFIG") or "{}")
+    if config.get("consumers") is False:
+        skip_go_release("reference consumers are off")
+        return
+    lists = json.loads(LISTS.read_text(encoding="utf-8"))
+    repos = [entry["repo"] for entry in (lists.get("go") or {}).get("libs") or []]
+    repos += [entry["repo"] for entry in (lists.get("go") or {}).get("services") or []]
+    caller = os.environ.get("CALLER") or ""
+    match = next((repo for repo in repos if repo.lower() == caller.lower()), "")
+    if not match:
+        skip_go_release(f"{caller} is not in the Go release list")
+        return
+    head_repo = os.environ.get("HEAD_REPO") or caller
+    head_ref = os.environ.get("HEAD_REF") or ""
+    if not head_ref or any(ch in head_ref for ch in ",[]"):
+        fail(f"pull request branch {head_ref!r} cannot be passed to the release client")
+    urls = []
+    release_from = ""
+    for repo in repos:
+        if repo.lower() == caller.lower():
+            release_from = f"https://github.com/{head_repo}"
+            urls.append(f"{release_from}[branch={head_ref}]")
+        else:
+            urls.append(f"https://github.com/{repo}[branch=main]")
+    github_output("skip", "false")
+    github_output("repositories", ",".join(urls))
+    github_output("release-from", release_from)
+
+
+def skip_go_release(reason):
+    import findings
+    github_output("skip", "true")
+    github_output("skip-reason", reason)
+    out = os.environ.get("OUT") or ""
+    if not out:
+        return
+    path = Path(out)
+    path.mkdir(parents=True, exist_ok=True)
+    findings.write_findings(path / "go-consumers-head.json", "go-consumers", "go", "head", "skipped", reason, [], [], "go-bulk-release-cli --dryRun")
+
+
+def go_release_result():
+    import findings
+    out = Path(os.environ["OUT"])
+    out.mkdir(parents=True, exist_ok=True)
+    code = int(os.environ.get("EXIT_CODE") or "1")
+    log_path = Path(os.environ.get("LOG") or "")
+    log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
+    tool = "go-bulk-release-cli --dryRun"
+    checks = findings.split_checks("consumer-build consumer-test")
+    if code == 0:
+        findings.write_findings(out / "go-consumers-head.json", "go-consumers", "go", "head", "ok", "", checks, [], tool)
+        return
+    detail = findings.excerpt(log).replace("\n", "; ") or f"exit {code}"
+    item = findings.finding("consumer-build", f"Go release prepare failed: {detail}", package=os.environ.get("CALLER") or "")
+    findings.write_findings(out / "go-consumers-head.json", "go-consumers", "go", "head", "ok", "", checks, [item], tool)
+
+
 def adapter_error():
     import findings
     out = Path(os.environ["OUT"])
@@ -153,8 +227,8 @@ def evaluate():
 
 
 def run_gate(args):
-    binary = Path(os.environ["RUNNER_TEMP"]) / "dependency-gate-bin" / "dependency-gate"
-    os.execv(str(binary), [str(binary), *args])
+    import policy
+    sys.exit(policy.main(args))
 
 
 def fail(message):

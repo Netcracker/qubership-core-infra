@@ -1,15 +1,11 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-action.json
 name: "Dependency gate"
 description: >
-  Builds dependency-gate from the same revision of qubership-core-infra as this action and runs one command:
-  detect (which ecosystems to check) or evaluate (apply the policy to the adapter findings, report, comment).
-  See dependency-gate/DESIGN.md.
+  Runs dependency-gate/policy.py for one command: detect (which ecosystems to check) or evaluate
+  (apply the policy to the adapter findings, report, comment). See dependency-gate/DESIGN.md.
 inputs:
   command:
     description: "detect | evaluate"
-    required: true
-  go-version:
-    description: "Go to build the gate with (GO_VERSION of the reusable workflow)"
     required: true
   repo-dir:
     description: "Checkout of the checked repository"
@@ -72,20 +68,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Set up Go
-      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-      with:
-        go-version: ${{ inputs.go-version }}
-        # the module lies outside the workspace, where the cache key cannot be computed
-        cache: false
-
-    - name: Build dependency-gate
-      shell: bash
-      working-directory: ${{ github.action_path }}/../../../dependency-gate
-      env:
-        GOTOOLCHAIN: local
-      run: go build -trimpath -o "$RUNNER_TEMP/dependency-gate-bin/dependency-gate" .
-
     - name: Detect
       id: detect
       if: inputs.command == 'detect'

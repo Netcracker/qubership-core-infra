@@ -29,8 +29,7 @@
       {"repo": "Netcracker/qubership-core-maas-agent", "module": "maas-agent-service"},
       {"repo": "Netcracker/qubership-core-paas-mediation", "module": "paas-mediation-service"},
       {"repo": "Netcracker/qubership-core-site-management", "module": "site-management-service"},
-      {"repo": "Netcracker/qubership-mini-core", "module": "core-legacy-api/core-legacy-api-service"},
-      {"repo": "Netcracker/qubership-rate-limiter", "module": "."}
+      {"repo": "Netcracker/qubership-mini-core", "module": "core-legacy-api/core-legacy-api-service"}
     ]
   },
   "maven": {

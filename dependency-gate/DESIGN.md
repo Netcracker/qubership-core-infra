@@ -13,25 +13,24 @@ A new fail fails the check. The checks are not required. A red gate stops Renova
 ```
 dependency-gate/
 ├── ci.py                # workflow steps that are not a single command
-├── consumers.py         # Go and Maven reference consumers (plan, check)
+├── consumers.py         # Maven reference consumers (plan, check)
 ├── findings.py          # findings.v1 writer the adapters share
 ├── library.py           # Go library adapter (family-split, apidiff)
+├── policy.py            # detect, evaluate: levels, baseline, verdict, report
 ├── defaults.json        # families, reference consumers
 ├── schemas/             # config.v1, findings.v1, report.v1
-├── main.go              # detect, evaluate, compare
 └── DESIGN.md
 ```
 
-Repository names and module directories are `.github/repos.json`. `defaults.json` adds `tests` and the test-app modules. `maven.libs` is the Java monorepo for the LTS report; the gate does not build it.
+Repository names and module directories are `.github/repos.json`. That Go list is the release list: the libraries and services of the Go bulk release. `defaults.json` adds `tests`. `maven.libs` is the Java monorepo for the LTS report; the gate does not build it.
 
-Schemas and defaults are built into the binary. A revision of qubership-core-infra fixes the gate, the defaults and the contracts together.
+Schemas and defaults are the files next to `policy.py`. A revision of qubership-core-infra fixes the gate, the defaults and the contracts together.
 
 ## CLI
 
 ```
-dependency-gate detect   -repo <dir> -consumer-lists <repos.json>
-dependency-gate evaluate -repo <dir> -findings <dir> -out <dir> -consumer-lists <repos.json>
-dependency-gate compare <a> <b>
+python3 dependency-gate/policy.py detect   -repo <dir> -consumer-lists <repos.json>
+python3 dependency-gate/policy.py evaluate -repo <dir> -findings <dir> -out <dir> -consumer-lists <repos.json>
 ```
 
 | Exit | Meaning |
@@ -43,8 +42,6 @@ dependency-gate compare <a> <b>
 `detect` prints whether Maven and Go have something to check, the roots and modules, and the effective configuration. `-base` is the revision to compare with HEAD (default `HEAD^1` on a pull request; empty checks every manifest). `-consumers true|false` overrides reference consumers.
 
 `evaluate` reads `.github/dependency-gate.json` when the file exists (`-config-rev` for a git revision; pull requests use `HEAD^1`). Without findings it still validates that configuration. `-expect name=<job result>` names an adapter that must have reported; `skipped: reason` records why a skipped job ran nothing. `-label` adds a pull request label (`labels.levels`). `-defaults` replaces the built-in defaults. `-comment` writes the Dependency gate comment (`<!-- dependency-gate -->`). `-comment-note` writes the Consumers comment (`<!-- dependency-gate-consumers -->`). `-dry-run` skips the failure. `-gate` is the version written to the report.
-
-`compare` prints `-1`, `0` or `1`. Module versions are semver, pre-releases and pseudo-versions included (`v1.2.0-rc.1` < `v1.2.0`). A value without the `v` prefix is a Go version (`1.21rc1` < `1.21.0` < `1.22`). An invalid version is the lowest.
 
 The verdict is fail when a new finding is fail, warn when a finding is warn and none is a new fail, otherwise pass. `counts` of fail, warn and info count new findings only. An allowed finding does not count. `off` drops the finding. `info` does not change the verdict. `warn` leaves the check green.
 
@@ -82,7 +79,7 @@ On a pull request a head finding whose key is also on the base is `preexisting` 
 | `family-split` | maven off, go fail | modules of one family on different versions |
 | `consumer-build` | fail | a reference consumer no longer builds |
 | `consumer-test` | fail | a test of a reference consumer fails |
-| `consumer-test-flaky` | go info | a Go test failed and passed on a rerun |
+| `consumer-test-flaky` | go info | a Go test failed and passed on a rerun. The Go release dry-run does not emit it. |
 | `config-invalid` | fail | the repository file is invalid |
 | `tool-error` | fail; warn for `go-consumers` and `maven-consumers` | an adapter failed or broke the contract |
 
@@ -126,9 +123,9 @@ This call, with no `with`, runs both checks. Reference consumers are on. A new f
 | When | What runs |
 |---|---|
 | the repository has Maven | `mvn verify -DskipITs` of `qubership-core-config-server` and `qubership-core-core-operator`. A consumer that does not reference this build is skipped. There is no base build: a failure is new. |
-| the repository has Go, its non-test build list changed, and a reference consumer depends on it | build and tests of the Go libraries, Go services and the test-app modules. A dependency only tests import does not start the matrix. The same key on the base build is preexisting. |
+| the repository has Go and is in the Go release list | `go-bulk-release-cli --dryRun` for that list. The changed repository is checked out from the pull request branch, the others from `main`. Prepare builds and tests the changed repository and the repositories that depend on it. A working `main` is the prerequisite: a prepare failure is new. Push and the GitHub release stay off. |
 
-An empty Go plan still publishes **Consumers**, with the reason: the non-test build list is unchanged, or no reference consumer depends on the module.
+A Go repository outside the release list still publishes **Consumers**, with the reason that it is not in that list.
 
 A service that nothing consumes uses the same caller:
 
@@ -171,6 +168,6 @@ jobs:
 
 ## Workflow
 
-`.github/workflows/dependency-gate.yml` checks the caller out and calls actions. `dependency-gate/consumers.py` plans and checks reference consumers; `go` and `maven` are its parameter. `dependency-gate/ci.py` holds the other steps that decide something: the snapshot suffix and the findings file a crashed matrix job still has to leave. `git worktree`, `go build` and `go install` stay one command each, because that command is the step. `dependency-gate/library.py` is the Go library adapter: it runs `go` and `apidiff` and writes findings. `dependency-gate/findings.py` is how both adapters write findings.v1. The gate decides the level.
+`.github/workflows/dependency-gate.yml` checks the caller out and calls actions. `dependency-gate/consumers.py` plans and checks Maven reference consumers. Go consumers are the release prepare of `go-bulk-release-cli --dryRun`. `dependency-gate/ci.py` holds the other steps that decide something: the snapshot suffix, the Go release repository list, the findings file a crashed job still has to leave, and the calls to `policy.py`. `git worktree`, `go build` and `go install` stay one command each, because that command is the step. `dependency-gate/library.py` is the Go library adapter: it runs `go` and `apidiff` and writes findings. `dependency-gate/findings.py` is how the adapters write findings.v1. `dependency-gate/policy.py` decides the level.
 
 `permissions` in the caller are the ceiling. The workflow narrows them per job: `contents: read` everywhere, `packages: read` for Maven, `pull-requests: write` only for the comment.

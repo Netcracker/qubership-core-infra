@@ -106,11 +106,10 @@ jobs:
         uses: $/.github/actions/dependency-gate
         with:
           command: detect
-          go-version: ${{ env.GO_VERSION }}
           consumers: ${{ inputs.consumers }}
 
   # Adapter jobs plug in here: go-library (family-split and apidiff-exposed) feeds the "Dependency gate"
-  # check. go-consumers and maven-consumers feed the separate "Consumers" check. Each adapter needs
+  # check. go-consumers (Go release dry-run) and maven-consumers feed the separate "Consumers" check. Each adapter needs
   # `detect`, runs when its output says so, takes the effective configuration from needs.detect.outputs.config
   # and uploads findings.v1 as dependency-gate-findings-<adapter>. The check that owns the adapter lists it
   # in `expect` (<adapter>=${{ needs.<job>.result }}), so an adapter that crashed without findings fails that check.
@@ -181,9 +180,6 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    outputs:
-      consumers: ${{ steps.plan.outputs.consumers }}
-      skip-reason: ${{ steps.plan.outputs.skip-reason }}
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -208,17 +204,6 @@ jobs:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           out-dir: ${{ runner.temp }}/dependency-gate-findings
 
-      - name: Plan consumers
-        id: plan
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        uses: $/.github/actions/go-dep-check
-        with:
-          mode: plan
-          config: ${{ needs.detect.outputs.config }}
-          modules: ${{ needs.detect.outputs.go-modules }}
-          # the merge commit against its base: consumers run only when the non-test build list moved
-          base-ref: HEAD^1
-
       - name: Upload findings
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -228,63 +213,108 @@ jobs:
           if-no-files-found: ignore
 
   go-consumers:
-    name: Go consumer ${{ matrix.consumer.repo }}/${{ matrix.consumer.module }}
-    needs: [detect, go-library]
-    # also when the library checks failed: the reviewer then sees both
-    if: ${{ !cancelled() && needs.go-library.outputs.consumers != '' && needs.go-library.outputs.consumers != '[]' }}
+    name: Go consumers
+    needs: [detect]
+    if: ${{ needs.detect.outputs.go == 'true' && github.event_name == 'pull_request' }}
     permissions:
       contents: read
+      packages: read
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      # a lib-go change plans dozens of consumers; leave runners to the rest of the organization
-      max-parallel: 10
-      matrix:
-        consumer: ${{ fromJson(needs.go-library.outputs.consumers) }}
+    outputs:
+      skip-reason: ${{ steps.plan.outputs.skip-reason }}
     steps:
-      - name: Checkout library
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Plan
+        id: plan
+        uses: $/.github/actions/gate-ci
         with:
-          path: lib
-          fetch-depth: 2
-          persist-credentials: false
+          command: go-release-plan
+          config: ${{ needs.detect.outputs.config }}
+          out: ${{ runner.temp }}/dependency-gate-findings
 
-      - name: Library at base
-        run: git -C lib worktree add --detach ../lib-base HEAD^1
-
-      - name: Checkout consumer
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Set up Java
+        if: steps.plan.outputs.skip != 'true'
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
-          repository: ${{ matrix.consumer.repo }}
-          path: consumer
-          persist-credentials: false
+          java-version: "21"
+          distribution: temurin
 
       - name: Set up Go
+        if: steps.plan.outputs.skip != 'true'
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: consumer/${{ matrix.consumer.module }}/go.sum
 
-      - name: Check
-        uses: $/.github/actions/go-dep-check
+      - name: Install release tools
+        if: steps.plan.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=local go install github.com/icholy/gomajor@v0.15.0
+          GOTOOLCHAIN=local go install github.com/taurmorchant/go-pack@v1.1.4
+          curl -fsSL https://github.com/go-semantic-release/semantic-release/releases/download/v2.31.0/semantic-release_v2.31.0_linux_amd64 -o ./semantic-release
+          chmod +x ./semantic-release
+          sudo mv semantic-release /usr/local/bin/semantic-release
+
+      - name: Download go-bulk-release-cli
+        if: steps.plan.outputs.skip != 'true'
+        shell: bash
+        env:
+          MAVEN_TOKEN: ${{ secrets.MAVEN_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          snapshot="1.8.2-20260616.111300-22"
+          url="https://maven.pkg.github.com/netcracker/qubership-core-bulk-release/org/qubership/cloud/go-bulk-release-cli/1.8.2-SNAPSHOT/go-bulk-release-cli-${snapshot}-jar-with-dependencies.jar"
+          curl --fail -L -o "$RUNNER_TEMP/go-bulk-release-cli.jar" -H "Authorization: Bearer ${MAVEN_TOKEN}" "$url"
+
+      - name: Release prepare
+        id: prepare
+        if: steps.plan.outputs.skip != 'true'
+        shell: bash
+        env:
+          GIT_TOKEN: ${{ secrets.MAVEN_TOKEN || github.token }}
+          REPOSITORIES: ${{ steps.plan.outputs.repositories }}
+          RELEASE_FROM: ${{ steps.plan.outputs.release-from }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/go-release" "$RUNNER_TEMP/GOPROXY"
+          log="$RUNNER_TEMP/go-release.log"
+          set +e
+          java -jar "$RUNNER_TEMP/go-bulk-release-cli.jar" \
+            --baseDir="$RUNNER_TEMP/go-release" \
+            --goProxyDir="$RUNNER_TEMP/GOPROXY" \
+            --gitURL=https://github.com \
+            --gitUsername=actions \
+            --gitEmail=actions@github.com \
+            --gitPassword="$GIT_TOKEN" \
+            --repositories="$REPOSITORIES" \
+            --repositoriesToReleaseFrom="$RELEASE_FROM" \
+            --dryRun \
+            >"$log" 2>&1
+          code=$?
+          set -e
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+          echo "log=$log" >> "$GITHUB_OUTPUT"
+          tail -n 80 "$log"
+          exit 0
+
+      - name: Write findings
+        if: steps.plan.outputs.skip != 'true' && steps.prepare.outputs.exit-code != ''
+        uses: $/.github/actions/gate-ci
+        env:
+          EXIT_CODE: ${{ steps.prepare.outputs.exit-code }}
+          LOG: ${{ steps.prepare.outputs.log }}
         with:
-          mode: consumer
-          consumer-dir: consumer/${{ matrix.consumer.module }}
-          consumer-name: ${{ matrix.consumer.repo }}/${{ matrix.consumer.module }}
-          lib-base-dir: lib-base/${{ matrix.consumer.lib }}
-          lib-head-dir: lib/${{ matrix.consumer.lib }}
-          tests: ${{ matrix.consumer.tests || false }}
-          out-dir: ${{ runner.temp }}/dependency-gate-findings
+          command: go-release-result
+          out: ${{ runner.temp }}/dependency-gate-findings
 
       - name: Report a failed run
-        # the gate sees go-consumers once any consumer reported, so each one must leave a file of its own
         if: ${{ failure() }}
         uses: $/.github/actions/gate-ci
         with:
           command: adapter-error
           out: ${{ runner.temp }}/dependency-gate-findings
-          file: go-consumers-failed-${{ strategy.job-index }}-head.json
-          reason: "${{ matrix.consumer.repo }}/${{ matrix.consumer.module }}: the job failed before the check finished"
+          file: go-consumers-head.json
+          reason: "the Go release dry-run failed before the check finished"
           adapter: go-consumers
           ecosystem: go
 
@@ -292,7 +322,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: dependency-gate-findings-go-consumers-${{ strategy.job-index }}
+          name: dependency-gate-findings-go-consumers
           path: ${{ runner.temp }}/dependency-gate-findings/
           if-no-files-found: ignore
 
@@ -418,7 +448,6 @@ jobs:
         uses: $/.github/actions/dependency-gate
         with:
           command: evaluate
-          go-version: ${{ env.GO_VERSION }}
           findings-dir: ${{ runner.temp }}/dependency-gate-findings
           out-dir: ${{ runner.temp }}/dependency-gate
           comment: ${{ inputs.comment }}
@@ -455,8 +484,8 @@ jobs:
     # An empty Go plan still reports: the summary names why nobody was planned.
     # Its sticky comment is separate: the fail fact and the run link. A later run that does not fail deletes it.
     name: Consumers
-    needs: [go-library, go-consumers, maven-snapshot, maven-consumers]
-    if: ${{ !cancelled() && (needs.go-consumers.result != 'skipped' || needs.maven-consumers.result != 'skipped' || ((needs.go-library.result == 'success' || needs.go-library.result == 'failure') && needs.go-library.outputs.skip-reason != '')) }}
+    needs: [go-consumers, maven-snapshot, maven-consumers]
+    if: ${{ !cancelled() && (needs.go-consumers.result != 'skipped' || needs.maven-consumers.result != 'skipped') }}
     permissions:
       contents: read
       pull-requests: write
@@ -472,7 +501,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          pattern: dependency-gate-findings-go-consumers-*
+          pattern: dependency-gate-findings-go-consumers
           path: ${{ runner.temp }}/dependency-gate-findings
           merge-multiple: true
 
@@ -489,7 +518,6 @@ jobs:
         uses: $/.github/actions/dependency-gate
         with:
           command: evaluate
-          go-version: ${{ env.GO_VERSION }}
           findings-dir: ${{ runner.temp }}/dependency-gate-findings
           out-dir: ${{ runner.temp }}/dependency-gate-consumers
           comment: false
@@ -497,7 +525,7 @@ jobs:
           dry-run: ${{ inputs.dry-run }}
           gate-ref: ${{ job.workflow_sha }}
           expect: |
-            go-consumers=${{ needs.go-consumers.result }}${{ (needs.go-library.result == 'success' || needs.go-library.result == 'failure') && needs.go-library.outputs.skip-reason != '' && format(': {0}', needs.go-library.outputs.skip-reason) || '' }}
+            go-consumers=${{ needs.go-consumers.result }}${{ needs.go-consumers.outputs.skip-reason != '' && format(': {0}', needs.go-consumers.outputs.skip-reason) || '' }}
             maven-consumers=${{ needs.maven-consumers.result }}
 
       - name: Pull request comment

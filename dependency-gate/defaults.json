@@ -11,12 +11,7 @@
     "go": {
       "libs": { "tests": true },
       "services": {
-        "tests": true,
-        "extra": [
-          { "repo": "Netcracker/qubership-core-test-apps", "module": "mesh-test-service-go/test-service-go" },
-          { "repo": "Netcracker/qubership-core-test-apps", "module": "maas-failover-resilience/test-service-go/test-service-go" },
-          { "repo": "Netcracker/qubership-core-test-apps", "module": "consul-login/test-service-go/test-service-go" }
-        ]
+        "tests": true
       }
     },
     "maven": {
