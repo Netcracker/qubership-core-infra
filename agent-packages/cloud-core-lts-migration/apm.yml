@@ -1,0 +1,4 @@
+name: cloud-core-lts-migration
+version: 1.0.0
+description: Guides an agent through moving a service to a new Cloud Core LTS release.
+author: Netcracker

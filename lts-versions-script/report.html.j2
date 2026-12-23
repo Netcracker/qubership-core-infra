@@ -6,17 +6,19 @@
   <title>Qubership Core — LTS Versions</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-           font-size: 14px; background: #f6f8fa; color: #24292f; }
-    header { background: #24292f; color: #fff; padding: 16px 24px;
+           font-size: 14px; background: #f6f8fa; color: #24292f;
+           display: flex; flex-direction: column; }
+    header { background: #24292f; color: #fff; padding: 16px 24px; flex-shrink: 0;
              display: flex; align-items: center; justify-content: space-between; }
     header h1 { font-size: 18px; font-weight: 600; }
     header span { font-size: 12px; opacity: 0.6; }
 
     /* ── Tabs ── */
-    .tabs-root { display: flex; flex-direction: column; }
+    .tabs-root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .tabs-root input[type="radio"] { display: none; }
-    .tab-bar { display: flex; padding: 0 24px; background: #fff;
+    .tab-bar { display: flex; padding: 0 24px; background: #fff; flex-shrink: 0;
                border-bottom: 1px solid #d0d7de; gap: 0; }
     .tab-bar label { padding: 12px 20px; cursor: pointer; font-weight: 500;
                      border-bottom: 3px solid transparent; margin-bottom: -1px;
@@ -27,25 +29,33 @@
     #tab-go-libs:checked       ~ .tab-bar label[for="tab-go-libs"],
     #tab-go-services:checked   ~ .tab-bar label[for="tab-go-services"] {
       color: #0969da; border-bottom-color: #0969da; }
-    .tab-pane { display: none; }
-    #tab-java-libs:checked     ~ .tab-pane-java-libs     { display: block; }
-    #tab-java-services:checked ~ .tab-pane-java-services { display: block; }
-    #tab-go-libs:checked       ~ .tab-pane-go-libs       { display: block; }
-    #tab-go-services:checked   ~ .tab-pane-go-services   { display: block; }
+    .tab-bar label[for="tab-errors"] { color: #cf222e; }
+    #tab-errors:checked ~ .tab-bar label[for="tab-errors"] { border-bottom-color: #cf222e; }
+    .tab-pane { display: none; flex: 1; min-height: 0; }
+    #tab-java-libs:checked     ~ .tab-pane-java-libs     { display: flex; flex-direction: column; }
+    #tab-java-services:checked ~ .tab-pane-java-services { display: flex; flex-direction: column; }
+    #tab-go-libs:checked       ~ .tab-pane-go-libs       { display: flex; flex-direction: column; }
+    #tab-go-services:checked   ~ .tab-pane-go-services   { display: flex; flex-direction: column; }
+    #tab-errors:checked        ~ .tab-pane-errors        { display: flex; flex-direction: column; }
 
     /* ── Table ── */
-    .container { padding: 24px; overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; background: #fff;
-            border: 1px solid #d0d7de; border-radius: 6px; overflow: hidden; }
-    th { background: #f6f8fa; border-bottom: 2px solid #d0d7de; padding: 10px 16px;
+    .container { margin: 24px; flex: 1; min-height: 0; overflow: auto;
+                 background: #fff; border: 1px solid #d0d7de; border-radius: 6px; }
+    table { border-collapse: separate; border-spacing: 0; width: 100%; background: #fff; }
+    th { background: #eaeef2; border-bottom: 2px solid #d0d7de; padding: 10px 16px;
          text-align: left; font-weight: 600; white-space: nowrap;
-         position: sticky; top: 0; z-index: 1; }
+         position: sticky; top: 0; z-index: 2; }
+    thead th:first-child { left: 0; z-index: 3; border-right: 1px solid #d0d7de; background: #e2e7ec; }
     th.ver { text-align: center; }
-    th.snap-th { background: #fff8e1; }
+    th.snap-th { background: #faebc0; }
+    th.unreleased-th { background: #ffe8d6; border-top: 3px solid #bc4c00; cursor: help; }
+    th.unreleased-th .unrel-hdr { margin-left: 5px; font-size: 11px; font-weight: 600;
+                                  background: #bc4c00; color: #fff; border-radius: 10px;
+                                  padding: 1px 6px; display: inline-block; vertical-align: middle; }
     td { padding: 7px 16px; border-bottom: 1px solid #eaeef2; }
     tr.ms td { border-top: 2px solid #d0d7de; }
-    td.mod { font-weight: 600; border-right: 1px solid #d0d7de;
-             vertical-align: top; white-space: nowrap; }
+    td.mod { font-weight: 600; border-right: 1px solid #d0d7de; background: #f0f3f6;
+             vertical-align: top; white-space: nowrap; position: sticky; left: 0; z-index: 1; }
     td.art { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; }
     td.ver { text-align: center; font-family: 'SFMono-Regular', Consolas, monospace;
              font-size: 13px; }
@@ -53,10 +63,51 @@
                   padding: 2px 10px; display: inline-block; }
     td.snap span { background: #fff3cd; color: #9a6700; border-radius: 12px;
                    padding: 2px 10px; display: inline-block; }
+    td.ver.unreleased { background: #fff1e5; cursor: help; white-space: nowrap; }
+    td.ver a.unrel, td.ver span.unrel, td.ver button.unrel {
+      margin-left: 4px; font-size: 11px; font-weight: 600; font-family: inherit;
+      background: #bc4c00; color: #fff; border: none; border-radius: 10px;
+      padding: 1px 6px; text-decoration: none; display: inline-block;
+      vertical-align: middle; line-height: 1.4; }
+    td.ver button.unrel { cursor: pointer; }
+    td.ver a.unrel:hover, td.ver button.unrel:hover { background: #953800; }
+    .unrel-pop { margin: auto; padding: 0; border: 1px solid #d0d7de; border-radius: 8px;
+                 background: #fff; color: #24292f; width: min(640px, calc(100vw - 48px));
+                 max-height: 70vh; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.22);
+                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                 font-size: 13px; text-align: left; white-space: normal; }
+    .unrel-pop::backdrop { background: rgba(31, 35, 40, 0.25); }
+    .unrel-pop-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                    padding: 12px 16px; background: #f6f8fa; border-bottom: 1px solid #d0d7de;
+                    font-weight: 600; }
+    .unrel-pop-close { background: none; border: none; font-size: 18px; line-height: 1;
+                       color: #57606a; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+    .unrel-pop-close:hover { background: #eaeef2; color: #24292f; }
+    .unrel-pop-list { list-style: none; max-height: calc(70vh - 96px); overflow-y: auto; }
+    .unrel-pop-list li { border-bottom: 1px solid #eaeef2; }
+    .unrel-pop-list li:last-child { border-bottom: none; }
+    .unrel-pop-list a { display: flex; gap: 10px; padding: 8px 16px; color: #24292f;
+                        text-decoration: none; align-items: baseline; }
+    .unrel-pop-list a:hover { background: #f6f8fa; color: #0969da; }
+    .unrel-pop-list code { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 12px;
+                           color: #0969da; flex-shrink: 0; }
+    .unrel-pop-ft { padding: 10px 16px; background: #f6f8fa; border-top: 1px solid #d0d7de;
+                    text-align: right; font-size: 12px; }
+    .unrel-pop-ft a { color: #0969da; text-decoration: none; font-weight: 500; }
+    .unrel-pop-ft a:hover { text-decoration: underline; }
+    tr.fw td { background: #f6f8fa; }
+    tr.fw td.mod { background: #eaeef2; }
+    td.fw-name { font-weight: 500; }
+    tr.fw td.conflict, tr.fw td.unknown { background: #ffebe9; }
+    tr.fw td.conflict { cursor: help; }
+    td.conflict span, td.unknown span { background: #ffcecb; color: #a40e26; }
     td.miss { text-align: center; color: #8c959f; }
+    td.unpub { text-align: center; color: #8c959f; font-style: italic; white-space: nowrap; }
     a.dl { display: inline-block; margin-top: 4px; font-size: 11px; padding: 2px 8px;
            background: #0969da; color: #fff; border-radius: 4px; text-decoration: none; }
     a.dl:hover { background: #0550ae; }
+    pre.errors { background: #fff; padding: 16px;
+                 font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -65,18 +116,20 @@
   <span>Generated: {{ ts }}</span>
 </header>
 
-{% set tab_count = (java_libs is not none) | int + (java_services is not none) | int + (go_libs is not none) | int + (go_services is not none) | int %}
+{% set tab_count = (java_libs is not none) | int + (java_services is not none) | int + (go_libs is not none) | int + (go_services is not none) | int + (errors | length > 0) | int %}
 {% if tab_count > 1 %}
 <div class="tabs-root">
   {% if java_libs     %}<input type="radio" id="tab-java-libs"     name="tab" checked>{% endif %}
   {% if java_services %}<input type="radio" id="tab-java-services" name="tab"{% if not java_libs %} checked{% endif %}>{% endif %}
   {% if go_libs       %}<input type="radio" id="tab-go-libs"       name="tab"{% if not java_libs and not java_services %} checked{% endif %}>{% endif %}
   {% if go_services   %}<input type="radio" id="tab-go-services"   name="tab"{% if not java_libs and not java_services and not go_libs %} checked{% endif %}>{% endif %}
+  {% if errors        %}<input type="radio" id="tab-errors"        name="tab">{% endif %}
   <nav class="tab-bar">
     {% if java_libs     %}<label for="tab-java-libs">Java Libs</label>{% endif %}
     {% if java_services %}<label for="tab-java-services">Java Services</label>{% endif %}
     {% if go_libs       %}<label for="tab-go-libs">Go Libs</label>{% endif %}
     {% if go_services   %}<label for="tab-go-services">Go Services</label>{% endif %}
+    {% if errors        %}<label for="tab-errors">Errors</label>{% endif %}
   </nav>
   {% if java_libs %}
   <div class="tab-pane tab-pane-java-libs">
@@ -96,6 +149,14 @@
   {% if go_services %}
   <div class="tab-pane tab-pane-go-services">
     {% with go = go_services %}{% include 'go-table.html.j2' %}{% endwith %}
+  </div>
+  {% endif %}
+  {% if errors %}
+  <div class="tab-pane tab-pane-errors">
+    <div class="container">
+      <pre class="errors">{% for line in errors %}{{ line | e }}
+{% endfor %}</pre>
+    </div>
   </div>
   {% endif %}
 </div>

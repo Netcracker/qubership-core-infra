@@ -1,3 +1,19 @@
+{% macro version_cell(ver, unrel, is_snap=False, pop_id='') %}
+{% if unrel %}
+<td class="ver{% if is_snap %} snap{% endif %} unreleased" title="{{ unrel.tooltip | e }}"><span>{{ ver }}</span>{% if unrel.commits %}<button type="button" class="unrel" popovertarget="{{ pop_id }}">+{{ unrel.count }}</button>{% elif unrel.compare_url %}<a class="unrel" href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">+{{ unrel.count }}</a>{% else %}<span class="unrel">+{{ unrel.count }}</span>{% endif %}</td>
+{% else %}
+<td class="ver{% if is_snap %} snap{% endif %}"><span>{{ ver }}</span></td>
+{% endif %}
+{% endmacro %}
+{% macro unreleased_popover(unrel, pop_id) %}
+{% if unrel and unrel.commits %}
+<div id="{{ pop_id }}" popover class="unrel-pop">
+  <div class="unrel-pop-hd"><span>{{ unrel.header | e }}</span><button type="button" class="unrel-pop-close" popovertarget="{{ pop_id }}" popovertargetaction="hide" aria-label="Close">&times;</button></div>
+  <ul class="unrel-pop-list">{% for c in unrel.commits %}<li><a href="{{ c.url | e }}" target="_blank" rel="noopener"><code>{{ c.sha }}</code><span>{{ c.subject | e }}</span></a></li>{% endfor %}</ul>
+  {% if unrel.compare_url %}<div class="unrel-pop-ft"><a href="{{ unrel.compare_url | e }}" target="_blank" rel="noopener">View path history on GitHub &rarr;</a></div>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
 <div class="container">
   <table>
     <thead>
@@ -5,15 +21,19 @@
         <th>Repository</th>
         <th>Module path</th>
         {% for branch in go.branches %}
-        <th class="ver">{{ branch }}<br><a class="dl" href="{{ go.export_prefix }}{{ branch.replace('/', '_') }}.txt" download>&#8595; export</a></th>
+        {% set branch_unrel = go.get('unreleased', {}).get(branch, {}) %}
+        <th class="ver{% if branch_unrel %} unreleased-th{% endif %}"{% if branch_unrel %} title="{{ branch_unrel | length }} module{{ '' if branch_unrel | length == 1 else 's' }} with unreleased commits"{% endif %}>{{ branch }}{% if branch_unrel %}<span class="unrel-hdr">{{ branch_unrel | length }}</span>{% endif %}<br><a class="dl" href="{{ go.export_prefix }}{{ branch.replace('/', '_') }}.txt" download>&#8595; export</a></th>
         {% endfor %}
-        <th class="ver snap-th">main<br><a class="dl" href="{{ go.export_prefix }}main.txt" download>&#8595; export</a></th>
+        {% set main_unrel = go.get('main_unreleased', {}) %}
+        <th class="ver snap-th{% if main_unrel %} unreleased-th{% endif %}"{% if main_unrel %} title="{{ main_unrel | length }} module{{ '' if main_unrel | length == 1 else 's' }} with unreleased commits"{% endif %}>main{% if main_unrel %}<span class="unrel-hdr">{{ main_unrel | length }}</span>{% endif %}<br><a class="dl" href="{{ go.export_prefix }}main.txt" download>&#8595; export</a></th>
       </tr>
     </thead>
     <tbody>
       {% for repo in go.repos %}
+      {% set repo_idx = loop.index %}
       {% set repo_mods = go.repo_modules[repo] %}
       {% for mod_path in repo_mods %}
+      {% set mod_idx = loop.index %}
       <tr{% if loop.first %} class="ms"{% endif %}>
         {% if loop.first %}
         <td class="mod" rowspan="{{ repo_mods | length }}">{{ repo }}</td>
@@ -21,15 +41,19 @@
         <td class="art">{{ mod_path }}</td>
         {% for branch in go.branches %}
         {% set ver = go.versions.get(branch, {}).get(mod_path) %}
-        {% if ver %}
-        <td class="ver"><span>{{ ver }}</span></td>
+        {% if ver == not_published %}
+        <td class="unpub">{{ ver }}</td>
+        {% elif ver %}
+        {{ version_cell(ver, go.get('unreleased', {}).get(branch, {}).get(mod_path), pop_id=go.export_prefix ~ 'r' ~ repo_idx ~ '-m' ~ mod_idx ~ '-c' ~ loop.index) }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
         {% endfor %}
         {% set snap = go.main_versions.get(mod_path) %}
-        {% if snap %}
-        <td class="ver snap"><span>{{ snap }}</span></td>
+        {% if snap == not_published %}
+        <td class="unpub">{{ snap }}</td>
+        {% elif snap %}
+        {{ version_cell(snap, go.get('main_unreleased', {}).get(mod_path), is_snap=True, pop_id=go.export_prefix ~ 'r' ~ repo_idx ~ '-m' ~ mod_idx ~ '-main') }}
         {% else %}
         <td class="miss">—</td>
         {% endif %}
@@ -38,4 +62,14 @@
       {% endfor %}
     </tbody>
   </table>
+  {% for repo in go.repos %}
+  {% set repo_idx = loop.index %}
+  {% for mod_path in go.repo_modules[repo] %}
+  {% set mod_idx = loop.index %}
+  {% for branch in go.branches %}
+  {{ unreleased_popover(go.get('unreleased', {}).get(branch, {}).get(mod_path), go.export_prefix ~ 'r' ~ repo_idx ~ '-m' ~ mod_idx ~ '-c' ~ loop.index) }}
+  {% endfor %}
+  {{ unreleased_popover(go.get('main_unreleased', {}).get(mod_path), go.export_prefix ~ 'r' ~ repo_idx ~ '-m' ~ mod_idx ~ '-main') }}
+  {% endfor %}
+  {% endfor %}
 </div>
