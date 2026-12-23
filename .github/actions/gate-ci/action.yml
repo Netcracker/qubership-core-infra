@@ -1,14 +1,14 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-action.json
 name: "Gate CI step"
 description: >
-  One command of dependency-gate/ci.py. Used by .github/workflows/dependency-gate.yml for the steps
+  One command of dependency-gate/ci.py. Used by the dependency-gate workflows for the steps
   that are not a single git or go command. See dependency-gate/DESIGN.md.
 inputs:
   command:
-    description: "maven-plan | maven-install | go-release-plan | go-release-result | adapter-error"
+    description: "maven-services | maven-install | go-release-plan | go-release-result | adapter-error"
     required: true
   config:
-    description: "maven-plan: effective configuration, JSON"
+    description: "go-release-plan: effective configuration, JSON"
     required: false
     default: ""
   settings:
@@ -49,7 +49,7 @@ inputs:
     default: ""
 outputs:
   consumers:
-    description: "maven-plan: JSON array of Maven reference consumers"
+    description: "maven-services: JSON array of Maven reference consumers"
     value: ${{ steps.run.outputs.consumers }}
   skip:
     description: "go-release-plan: true when the Go release dry-run does not run"

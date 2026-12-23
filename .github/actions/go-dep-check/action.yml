@@ -1,7 +1,7 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-action.json
 name: "Go dependency check"
 description: >
-  Go library adapter of the dependency gate (.github/workflows/dependency-gate.yml).
+  Go library adapter of the dependency gate (.github/workflows/dependency-gate-go.yml).
   Runs family-split and apidiff-exposed and writes go-library findings.v1 files.
   The gate applies the policy. See README.md next to this file.
 inputs:

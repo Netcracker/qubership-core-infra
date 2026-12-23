@@ -1,0 +1,233 @@
+# Maven dependency gate (reusable)
+#
+# One check. A pull request of a Maven library is installed as X.Y.Z-<branch>-SNAPSHOT and
+# qubership-core-config-server and qubership-core-core-operator run mvn verify against that snapshot.
+# A failed install or verify fails the check. There is no base build: a failure is new.
+# The workflow always starts, so Renovate has a check to wait for. It finishes green when consumers
+# is false, when the event is not a pull request, or when no pom.xml or .mvn/ path differs from HEAD^1.
+#
+# Usage (caller repository):
+#   jobs:
+#     maven-dependency-gate:
+#       uses: Netcracker/qubership-core-infra/.github/workflows/maven-dependency-gate.yml@<sha>
+#
+# Do not add a paths filter in the caller: a workflow that never starts gives Renovate no check to wait for.
+#
+# Maven reads GitHub Packages with the workflow token (`packages: read`). When that is not enough, pass a
+# read-only token (read:packages) as MAVEN_TOKEN and its user as maven-username. Never pass a token that can
+# write or delete packages: the job runs build extensions of the pull request's code.
+
+name: Maven dependency gate
+
+on:
+  workflow_call:
+    inputs:
+      consumers:
+        description: "Reference consumers. false finishes the check green without building them"
+        type: boolean
+        default: true
+      java-version:
+        description: "JDK for the library build and the consumer builds"
+        type: string
+        default: "21"
+      maven-username:
+        description: "GitHub Packages user of MAVEN_TOKEN (default: the actor)"
+        type: string
+        default: ""
+    secrets:
+      MAVEN_TOKEN:
+        description: "Read-only GitHub Packages token (read:packages), only when the workflow token cannot read a package; never one that can write or delete"
+        required: false
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: maven-dependency-gate-${{ github.workflow_ref }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reason: ${{ steps.decide.outputs.reason }}
+      consumers: ${{ steps.services.outputs.consumers }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        shell: bash
+        env:
+          CONSUMERS: ${{ inputs.consumers }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "reason=$1" >> "$GITHUB_OUTPUT"
+            echo "$1"
+            exit 0
+          }
+          if [ "$CONSUMERS" != "true" ]; then
+            skip "reference consumers are off"
+          fi
+          if [ "$EVENT" != "pull_request" ]; then
+            skip "consumer builds run on pull requests"
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "no base revision HEAD^1" >&2
+            exit 1
+          fi
+          if ! git diff --name-only HEAD^1 | grep -Eq '(^|/)pom\.xml$|^\.mvn/'; then
+            skip "pom.xml and .mvn are unchanged"
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "reason=" >> "$GITHUB_OUTPUT"
+
+      - name: Maven services
+        id: services
+        uses: $/.github/actions/gate-ci
+        with:
+          command: maven-services
+
+  install:
+    name: Maven library build
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          java-version: ${{ inputs.java-version }}
+          distribution: temurin
+          cache: maven
+          cache-dependency-path: repo/**/pom.xml
+
+      - name: Maven settings
+        id: settings
+        uses: $/.github/actions/maven-settings
+
+      - name: Install
+        uses: $/.github/actions/gate-ci
+        with:
+          command: maven-install
+          settings: ${{ steps.settings.outputs.path }}
+          maven-username: ${{ inputs.maven-username || github.actor }}
+          maven-token: ${{ secrets.MAVEN_TOKEN || github.token }}
+          raw-suffix: ${{ github.head_ref }}
+
+      - name: Upload head build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: maven-dependency-gate-m2-head
+          path: ${{ runner.temp }}/m2-head.tgz
+          if-no-files-found: error
+
+  consumers:
+    name: Maven consumer ${{ matrix.consumer.repo }}
+    needs: [plan, install]
+    if: ${{ needs.plan.outputs.run == 'true' && needs.install.result == 'success' && needs.plan.outputs.consumers != '' && needs.plan.outputs.consumers != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        consumer: ${{ fromJson(needs.plan.outputs.consumers) }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: ${{ matrix.consumer.repo }}
+          path: consumer
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          java-version: ${{ inputs.java-version }}
+          distribution: temurin
+          cache: maven
+
+      - name: Maven settings
+        id: settings
+        uses: $/.github/actions/maven-settings
+
+      - name: Download head library
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: maven-dependency-gate-m2-head
+          path: ${{ runner.temp }}/m2-head
+
+      - name: Point the consumer at the head library
+        id: head
+        uses: $/.github/actions/use-java-libs
+        with:
+          tarball: ${{ runner.temp }}/m2-head/m2-head.tgz
+          repository: ${{ runner.temp }}/repo-head
+          path: consumer/${{ matrix.consumer.module }}
+          poms: all
+          strict: true
+
+      - name: Build against the head library
+        if: steps.head.outputs.matched == 'true'
+        shell: bash
+        env:
+          MAVEN_USERNAME: ${{ inputs.maven-username || github.actor }}
+          MAVEN_TOKEN: ${{ secrets.MAVEN_TOKEN || github.token }}
+          SETTINGS: ${{ steps.settings.outputs.path }}
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -s "$SETTINGS" -Dmaven.repo.local="$RUNNER_TEMP/repo-head" \
+            -f "consumer/${{ matrix.consumer.module }}/pom.xml" verify -DskipITs
+
+      - name: Skip a consumer that does not use the library
+        if: steps.head.outputs.matched != 'true'
+        run: echo "${{ matrix.consumer.repo }} does not use this library build"
+
+  maven:
+    name: Maven dependency gate
+    needs: [plan, install, consumers]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RUN: ${{ needs.plan.outputs.run }}
+          REASON: ${{ needs.plan.outputs.reason }}
+          INSTALL: ${{ needs.install.result }}
+          CONSUMERS: ${{ needs.consumers.result }}
+        run: |
+          set -euo pipefail
+          if [ "$PLAN" != "success" ]; then
+            echo "plan job $PLAN" >&2
+            exit 1
+          fi
+          if [ "$RUN" != "true" ]; then
+            echo "${REASON:-nothing to check}"
+            exit 0
+          fi
+          if [ "$INSTALL" != "success" ]; then
+            echo "library install $INSTALL" >&2
+            exit 1
+          fi
+          if [ "$CONSUMERS" != "success" ]; then
+            echo "consumer verify $CONSUMERS" >&2
+            exit 1
+          fi
+          echo "Maven consumers built against the pull request snapshot"

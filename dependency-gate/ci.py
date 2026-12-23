@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Steps of the dependency-gate workflow that are not a single command.
 
-    ci.py maven-plan       CONFIG              -> GITHUB_OUTPUT consumers
+    ci.py maven-services                      -> GITHUB_OUTPUT consumers
     ci.py maven-install    SETTINGS, RAW_SUFFIX, repo/  -> $RUNNER_TEMP/m2-head.tgz
     ci.py go-release-plan  CONFIG, CALLER, HEAD_REPO, HEAD_REF -> GITHUB_OUTPUT repositories, release-from, skip
     ci.py go-release-result EXIT_CODE, LOG, OUT
@@ -30,7 +30,7 @@ def main():
         sys.exit(__doc__.strip())
     command = sys.argv[1]
     commands = {
-        "maven-plan": maven_plan,
+        "maven-services": maven_services,
         "maven-install": maven_install,
         "go-release-plan": go_release_plan,
         "go-release-result": go_release_result,
@@ -43,9 +43,12 @@ def main():
     commands[command]()
 
 
-def maven_plan():
-    import consumers
-    consumers.plan_maven()
+def maven_services():
+    lists = json.loads(LISTS.read_text(encoding="utf-8"))
+    services = (lists.get("maven") or {}).get("services") or []
+    if not isinstance(services, list) or not services:
+        fail("repos.json has no maven.services")
+    github_output("consumers", json.dumps(services, separators=(",", ":")))
 
 
 def maven_install():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """findings.v1 for the dependency-gate adapters.
 
-library.py and consumers.py import this module. The gate reads the files and applies
+library.py imports this module. The gate reads the files and applies
 levels, the baseline, ignore rules and the verdict. Empty finding fields are omitted.
 """
 import json

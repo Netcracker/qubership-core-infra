@@ -1,7 +1,7 @@
 # Go dependency check
 
 Go library adapter of the dependency gate (job `go-library` of
-[`.github/workflows/dependency-gate.yml`](../../workflows/dependency-gate.yml)). It only finds problems and writes
+[`.github/workflows/dependency-gate-go.yml`](../../workflows/dependency-gate-go.yml)). It only finds problems and writes
 findings.v1 files; levels, ignore rules, the baseline and the report belong to the gate
 ([`dependency-gate`](../../../dependency-gate/DESIGN.md)). Module families come
 from the gate configuration (`families` with `ecosystem: go` in the infra defaults). The gate is not a required check: a new fail stops
