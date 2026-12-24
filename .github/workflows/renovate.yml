@@ -175,14 +175,14 @@ jobs:
           args+=("--fromJson={'packageRules':[{'matchPackageNames':['/.*/'],'labels':['renovate:core','branch:${BRANCH}']}]}")
           args+=("--exceptionsFile=target/.github/config/renovate-exceptions.yml")
           args+=("--renovateConfigOutputFormat=JSON")
+          args+=("--renovateConfigOutputFile=target/renovate-rules.json")
+          args+=("--strictGavsFile=effective-gavs.txt")
 
           if [ "${BRANCH}" != "main" ]; then
             args+=("--fromFile=.github/config/renovate-lts-common-rules.yml")
             # the groups of the common rules separate patch updates from agreed minor and major versions
             args+=("--addGroupName=false")
-            java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-rules.json --strictGavsFile=effective-gavs.txt
-            # no calculated versions here: they would forbid updating the reference versions themselves
-            java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-frameworks-rules.json
+            java -jar "${cli_name}.jar" "${args[@]}"
             exit 0
           fi
 
@@ -206,24 +206,22 @@ jobs:
           args+=("--fromJson={'packageRules':[{'matchManagers':['github-actions'],'groupName':'github-actions'}]}")
           args+=("--fromJson={'packageRules':[{'matchPackageNames':['/^com\\\\.netcracker\\\\./'],'groupName':'netcracker','groupSlug':'netcracker','addLabels':['group:netcracker']}]}")
           args+=("--groupNameMapping={'maven':'.*'}")
-          java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-rules.json --strictGavsFile=effective-gavs.txt
+          java -jar "${cli_name}.jar" "${args[@]}"
 
       - name: "Upload the rules artifact"
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: renovate-rules
-          path: |
-            target/renovate-rules.json
-            target/renovate-frameworks-rules.json
+          path: target/renovate-rules.json
 
       - name: "Validate and commit the rules"
         shell: bash
         run: |
           docker run --rm -v "${PWD}/target":/work -w /work renovate/renovate:latest \
-            renovate-config-validator renovate-rules.json renovate-frameworks-rules.json
+            renovate-config-validator renovate-rules.json
 
           cd target
-          git add renovate-rules.json renovate-frameworks-rules.json
+          git add renovate-rules.json
           git diff --cached --stat
           if [ "${DRY_RUN}" = "true" ]; then
             echo "dry-run: the rules are not committed (see the renovate-rules artifact)"

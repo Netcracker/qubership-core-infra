@@ -1,8 +1,13 @@
 {
+  "baseBranchPatterns": [
+    "main",
+    "/^lts\\/\\d+\\.\\d+$/"
+  ],
   "labels": [
     "renovate:core",
-    "branch:main"
+    "branch:{{baseBranch}}"
   ],
+  "prConcurrentLimit": 20,
   "minimumReleaseAge": "1 days",
   "separateMinorPatch": true,
   "separateMajorMinor": true,
@@ -68,6 +73,23 @@
         "major"
       ],
       "enabled": true
+    },
+    {
+      "description": "LTS branches wait longer than main",
+      "matchBaseBranches": [
+        "/^lts\\//"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Only Maven dependencies are updated in LTS branches. Security updates ignore this rule",
+      "matchBaseBranches": [
+        "/^lts\\//"
+      ],
+      "matchManagers": [
+        "!maven"
+      ],
+      "enabled": false
     }
   ]
 }
