@@ -75,13 +75,6 @@
       "enabled": true
     },
     {
-      "description": "LTS branches wait longer than main",
-      "matchBaseBranches": [
-        "/^lts\\//"
-      ],
-      "minimumReleaseAge": "7 days"
-    },
-    {
       "description": "Only Maven dependencies are updated in LTS branches. Security updates ignore this rule",
       "matchBaseBranches": [
         "/^lts\\//"

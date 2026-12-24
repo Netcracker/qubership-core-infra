@@ -8,7 +8,7 @@ Renovate updates two kinds of versions in LTS branches, and each kind has its ow
   every `lts/<major>.<minor>` branch, connected or not. The rules are in `renovate-frameworks-config.json`.
 
 Security updates of the reference versions and GitHub Actions in this repository are an exception to these rules:
-Renovate can propose them in LTS branches without the 7-day wait, including minor and major versions.
+Renovate can propose them in LTS branches without a wait, including minor and major versions.
 
 ## Connect an LTS branch
 
