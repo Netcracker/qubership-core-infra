@@ -1,7 +1,4 @@
 packageRules:
-  - description: "No waiting period, except for Go versions: org-inherited-config.json sets it for them"
-    matchDatasources: [ "!golang-version" ]
-    minimumReleaseAge: "0 days"
   - matchManagers: [ "maven" ]
     matchPackageNames: [ "/.*/" ]
     addLabels: [ "manager:maven" ]

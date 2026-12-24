@@ -1,9 +1,5 @@
 {
   "packageRules" : [ {
-    "description" : "No waiting period, except for Go versions: org-inherited-config.json sets it for them",
-    "matchDatasources" : [ "!golang-version" ],
-    "minimumReleaseAge" : "0 days"
-  }, {
     "matchManagers" : [ "maven" ],
     "matchPackageNames" : [ "/.*/" ],
     "addLabels" : [ "manager:maven" ]
@@ -57,9 +53,6 @@
     "matchDatasources" : [ "maven" ],
     "matchPackageNames" : [ "/^io\\.quarkus\\.platform:/", "!io.quarkus.platform:quarkus-bom", "!io.quarkus.platform:quarkus-maven-plugin" ],
     "enabled" : false
-  }, {
-    "matchPackageNames" : [ "/.*/" ],
-    "labels" : [ "renovate:core", "branch:main" ]
   }, {
     "matchManagers" : [ "maven" ],
     "groupName" : "maven",

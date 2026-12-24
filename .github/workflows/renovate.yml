@@ -172,7 +172,6 @@ jobs:
           curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
           
           args=()
-          args+=("--fromJson={'packageRules':[{'matchPackageNames':['/.*/'],'labels':['renovate:core','branch:${BRANCH}']}]}")
           args+=("--exceptionsFile=target/.github/config/renovate-exceptions.yml")
           args+=("--renovateConfigOutputFormat=JSON")
           args+=("--renovateConfigOutputFile=target/renovate-rules.json")
