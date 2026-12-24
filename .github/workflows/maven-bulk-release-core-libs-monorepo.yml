@@ -1,16 +1,15 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-workflow.json
 #
-# After maven-bulk-release-cli releases modules on qubership-core-java-libs, the
-# publish-release job creates one aggregated GitHub Release on releaseTag with
-# gavs.txt, graph.dot, and GitHub-generated release notes from the previous drop
-# tag. Skipped on dry-run. If publish-release fails, use "Re-run failed jobs".
+# After maven-bulk-release-cli releases modules on qubership-core-java-libs and
+# writes /tmp/release-notes.md, the publish-release job creates one aggregated
+# GitHub Release on releaseTag with gavs.txt and graph.dot attached. Skipped on
+# dry-run. If publish-release fails, use "Re-run failed jobs".
 #
-# releaseTag & ltsRelease rules (validated before maven-bulk-release-cli runs):
-#   - main, ltsRelease=false -> releaseTag YY.Q-M<N> (N >= 1): milestone drop (Latest).
-#   - main, ltsRelease=true  -> releaseTag YY.Q.0: quarterly LTS cut (Latest) and
-#                               creates branch lts/YY.Q at the released commit.
-#   - lts/YY.Q               -> ltsRelease must be false; releaseTag YY.Q.<N>
-#                               (N >= 1): hotfix on an LTS branch (not Latest).
+# releaseTag rules (validated before maven-bulk-release-cli runs; only main and lts/YY.Q are allowed):
+#   - main     + YY.Q-M<N> (N >= 1): intermediate milestone drop (Latest).
+#   - main     + YY.Q.0:             quarterly LTS cut (Latest) and creates branch
+#                                    lts/YY.Q at the released commit.
+#   - lts/YY.Q + YY.Q.<N>  (N >= 1): hotfix on matching LTS branch (not Latest).
 
 name: "Maven bulk release of monorepo core libs"
 run-name: Maven bulk release of monorepo core-libs [${{ inputs.branch }}] [module:${{ inputs.moduleToRelease }}] [dry-run:${{ inputs.dryRun }}] by @${{ github.actor }}'
@@ -66,13 +65,9 @@ on:
           - major
         default: patch
       releaseTag:
-        description: "Release tag: YY.Q-M<N> (main drop), YY.Q.0 (main with ltsRelease=true), or YY.Q.<N> (lts/YY.Q fix); required unless dryRun"
+        description: "Release tag: YY.Q-M<N> (main drop), YY.Q.0 (main -> cuts lts/YY.Q), or YY.Q.<N> (lts/YY.Q fix); required unless dryRun"
         type: string
         default: ""
-      ltsRelease:
-        description: "Cut branch lts/YY.Q derived from releaseTag (main only, requires YY.Q.0)"
-        type: boolean
-        default: false
       skipTest:
         description: "skip tests"
         type: boolean
@@ -121,7 +116,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           BRANCH: ${{ inputs.branch }}
           RELEASE_TAG: ${{ inputs.releaseTag }}
-          LTS_RELEASE: ${{ inputs.ltsRelease }}
         shell: bash
         run: |
           set -euo pipefail
@@ -131,26 +125,13 @@ jobs:
             exit 1
           fi
 
-          # Validate branch + ltsRelease + releaseTag combination before Maven runs.
+          # Only main and lts/YY.Q are allowed; releaseTag format determines the release mode.
           if [ "${BRANCH}" = "main" ]; then
-            if [ "${LTS_RELEASE}" = "true" ]; then
-              # Quarterly cut on main: requires YY.Q.0 so lts/YY.Q can be derived from releaseTag.
-              if ! [[ "${RELEASE_TAG}" =~ ^([0-9]{2}\.[1-4])\.0$ ]]; then
-                echo "::error::Invalid releaseTag '${RELEASE_TAG}' when ltsRelease is true. Expected YY.Q.0 (cuts lts/YY.Q)."
-                exit 1
-              fi
-            else
-              # Intermediate milestone drop on main: YY.Q-M<N> with N >= 1.
-              if ! [[ "${RELEASE_TAG}" =~ ^[0-9]{2}\.[1-4]-M[1-9][0-9]*$ ]]; then
-                echo "::error::Invalid releaseTag '${RELEASE_TAG}' for main. Expected YY.Q-M<N> (or set ltsRelease=true for YY.Q.0)."
-                exit 1
-              fi
-            fi
-          elif [[ "${BRANCH}" =~ ^lts/([0-9]{2}\.[1-4])$ ]]; then
-            if [ "${LTS_RELEASE}" = "true" ]; then
-              echo "::error::ltsRelease can only be enabled on main, not on '${BRANCH}'."
+            if ! [[ "${RELEASE_TAG}" =~ ^[0-9]{2}\.[1-4](-M[1-9][0-9]*|\.0)$ ]]; then
+              echo "::error::Invalid releaseTag '${RELEASE_TAG}' for main. Expected YY.Q-M<N> (N >= 1) or YY.Q.0 (cuts lts/YY.Q)."
               exit 1
             fi
+          elif [[ "${BRANCH}" =~ ^lts/([0-9]{2}\.[1-4])$ ]]; then
             # Escape dots in YY.Q (e.g. 26.4 -> 26\.4) so regex matches literal dot, not any char.
             line="${BASH_REMATCH[1]}"
             if ! [[ "${RELEASE_TAG}" =~ ^${line//./\\.}\.[1-9][0-9]*$ ]]; then
@@ -162,63 +143,38 @@ jobs:
             exit 1
           fi
 
-          # GitHub's git/ref endpoint returns HTTP 200 with a JSON array when prefix-matching
-          # tags exist (e.g. 27.1.0-rc1), so check for an exact ref match; keep stderr separate
-          # from JSON stdout and fail fast on non-404 API or jq errors.
-          err_file=$(mktemp)
-          trap 'rm -f "${err_file}"' EXIT
+          # git ls-remote --exit-code returns 0 on exact ref match, 2 when absent, and another code on error.
+          gh auth setup-git --hostname github.com
+          repo_url="https://github.com/${repo}.git"
 
           set +e
-          ref_json=$(gh api "repos/${repo}/git/ref/tags/${RELEASE_TAG}" 2>"${err_file}")
+          git ls-remote --exit-code --quiet "${repo_url}" "refs/tags/${RELEASE_TAG}"
           rc=$?
           set -e
           if [ "${rc}" -eq 0 ]; then
-            if printf '%s' "${ref_json}" | jq -e --arg ref "refs/tags/${RELEASE_TAG}" '
-              (type == "object" and .ref == $ref) or
-              (type == "array" and any(.[]; .ref == $ref))
-            ' >/dev/null; then
-              echo "::error::Tag '${RELEASE_TAG}' already exists in ${repo}."
-              exit 1
-            else
-              jq_rc=$?
-              # jq -e exits 1 when the expression evaluates to false; any other non-zero is a parse error.
-              if [ "${jq_rc}" -ne 1 ]; then
-                echo "::error::Failed to parse tag check response for '${RELEASE_TAG}'."
-                exit 1
-              fi
-            fi
-          elif ! grep -q "HTTP 404" "${err_file}"; then
-            echo "::error::Failed to check tag '${RELEASE_TAG}' in ${repo}: $(cat "${err_file}")"
+            echo "::error::Tag '${RELEASE_TAG}' already exists in ${repo}."
+            exit 1
+          elif [ "${rc}" -ne 2 ]; then
+            echo "::error::Failed to check tag '${RELEASE_TAG}' in ${repo} (git ls-remote exit ${rc})."
             exit 1
           fi
 
-          # When cutting a new LTS branch, fail fast if lts/YY.Q already exists.
-          if [ "${LTS_RELEASE}" = "true" ] && [[ "${RELEASE_TAG}" =~ ^([0-9]{2}\.[1-4])\.0$ ]]; then
+          # When cutting a new LTS branch (main + YY.Q.0), fail fast if lts/YY.Q already exists.
+          if [ "${BRANCH}" = "main" ] && [[ "${RELEASE_TAG}" =~ ^([0-9]{2}\.[1-4])\.0$ ]]; then
             lts_branch="lts/${BASH_REMATCH[1]}"
             set +e
-            branch_json=$(gh api "repos/${repo}/git/ref/heads/${lts_branch}" 2>"${err_file}")
+            git ls-remote --exit-code --quiet "${repo_url}" "refs/heads/${lts_branch}"
             branch_rc=$?
             set -e
             if [ "${branch_rc}" -eq 0 ]; then
-              if printf '%s' "${branch_json}" | jq -e --arg ref "refs/heads/${lts_branch}" '
-                (type == "object" and .ref == $ref) or
-                (type == "array" and any(.[]; .ref == $ref))
-              ' >/dev/null; then
-                echo "::error::Branch '${lts_branch}' already exists in ${repo}. Cannot cut ${RELEASE_TAG} again."
-                exit 1
-              else
-                jq_rc=$?
-                if [ "${jq_rc}" -ne 1 ]; then
-                  echo "::error::Failed to parse branch check response for '${lts_branch}'."
-                  exit 1
-                fi
-              fi
-            elif ! grep -q "HTTP 404" "${err_file}"; then
-              echo "::error::Failed to check branch '${lts_branch}' in ${repo}: $(cat "${err_file}")"
+              echo "::error::Branch '${lts_branch}' already exists in ${repo}. Cannot cut ${RELEASE_TAG} again."
+              exit 1
+            elif [ "${branch_rc}" -ne 2 ]; then
+              echo "::error::Failed to check branch '${lts_branch}' in ${repo} (git ls-remote exit ${branch_rc})."
               exit 1
             fi
           fi
-          echo "Validated releaseTag=${RELEASE_TAG} (ltsRelease=${LTS_RELEASE}) for branch=${BRANCH}."
+          echo "Validated releaseTag=${RELEASE_TAG} for branch=${BRANCH}."
 
       - name: "Download GAVs from another release workflow(s)"
         id: download-gavs
@@ -330,6 +286,7 @@ jobs:
           args="${args} --summaryFile=${GITHUB_STEP_SUMMARY}"
           args="${args} --gavsResultFile=/tmp/gavs.txt"
           args="${args} --dependencyGraphFile=/tmp/graph.dot"
+          args="${args} --releaseNotesFile=/tmp/release-notes.md"
           
           repositories="https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor-quarkus]
           https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor]
@@ -383,12 +340,13 @@ jobs:
         id: capture-release-sha
         if: ${{ !inputs.dryRun }}
         env:
-          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           BRANCH: ${{ inputs.branch }}
         shell: bash
         run: |
           set -euo pipefail
-          sha=$(gh api "repos/Netcracker/qubership-core-java-libs/git/ref/heads/${BRANCH}" --jq '.object.sha')
+          # Read HEAD directly from the local clone pushed by maven-bulk-release-cli to avoid
+          # racing with concurrent merges to the remote branch.
+          sha=$(git -C /tmp/Netcracker/qubership-core-java-libs rev-parse HEAD)
           echo "release_sha=${sha}" >> "${GITHUB_OUTPUT}"
           echo "Captured release_sha=${sha} on ${BRANCH}."
 
@@ -403,6 +361,12 @@ jobs:
         with:
           name: graph.dot
           path: /tmp/graph.dot
+
+      - name: "Upload release-notes artifact"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-notes.md
+          path: /tmp/release-notes.md
 
       - name: "Upload logs artifact"
         if: ${{ always() }}
@@ -431,6 +395,12 @@ jobs:
           name: graph.dot
           path: /tmp/release-artifacts
 
+      - name: "Download release-notes.md artifact"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes.md
+          path: /tmp/release-artifacts
+
       - name: "Publish GitHub Release"
         env:
           GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
@@ -444,6 +414,7 @@ jobs:
           repo="Netcracker/qubership-core-java-libs"
           gavs_file="/tmp/release-artifacts/gavs.txt"
           graph_file="/tmp/release-artifacts/graph.dot"
+          notes_file="/tmp/release-artifacts/release-notes.md"
 
           if [ ! -s "${gavs_file}" ]; then
             echo "::error::Missing or empty ${gavs_file}."
@@ -451,6 +422,10 @@ jobs:
           fi
           if [ ! -f "${graph_file}" ]; then
             echo "::error::Missing ${graph_file}."
+            exit 1
+          fi
+          if [ ! -s "${notes_file}" ]; then
+            echo "::error::Missing or empty ${notes_file}."
             exit 1
           fi
 
@@ -462,59 +437,26 @@ jobs:
           fi
 
           # Idempotent retry: if the release already exists (for example, after an asset upload
-          # failed or cancelled on a previous attempt), re-upload both assets with --clobber and
-          # publish the release if it was left as a draft.
-          if is_draft=$(gh release view "${RELEASE_TAG}" --repo "${repo}" --json isDraft --jq '.isDraft' 2>/dev/null); then
-            echo "GitHub Release ${RELEASE_TAG} already exists in ${repo} (isDraft=${is_draft}); ensuring assets are uploaded."
+          # failed or cancelled on a previous attempt), verify it targets TARGET_SHA, re-upload
+          # both assets with --clobber, and publish if it was left as a draft.
+          if release_meta=$(gh release view "${RELEASE_TAG}" --repo "${repo}" --json isDraft,targetCommitish 2>/dev/null); then
+            is_draft=$(printf '%s' "${release_meta}" | jq -r '.isDraft')
+            existing_target=$(printf '%s' "${release_meta}" | jq -r '.targetCommitish')
+            if [ "${existing_target}" != "${TARGET_SHA}" ]; then
+              echo "::error::GitHub Release '${RELEASE_TAG}' already exists on '${existing_target}', expected '${TARGET_SHA}'."
+              exit 1
+            fi
+            echo "GitHub Release ${RELEASE_TAG} already exists in ${repo} at ${TARGET_SHA} (isDraft=${is_draft}); ensuring assets are uploaded."
             gh release upload "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" --repo "${repo}" --clobber
             if [ "${is_draft}" = "true" ]; then
               gh release edit "${RELEASE_TAG}" --repo "${repo}" --draft=false "${latest_flag}"
             fi
           else
-            # Find the most recent drop tag reachable from TARGET_SHA (so main and lts/* branches
-            # never cross-match tags). --sort=-creatordate orders both lightweight and annotated tags;
-            # awk uses [0-9][0-9] (not {2}) for mawk compatibility on ubuntu-latest and drains stdin
-            # to avoid SIGPIPE under pipefail.
-            gh auth setup-git --hostname github.com
-            rm -rf /tmp/java-libs.git
-            git clone --bare --filter=blob:none "https://github.com/${repo}.git" /tmp/java-libs.git
-            prev_tag=$(
-              git -C /tmp/java-libs.git tag --merged "${TARGET_SHA}" --sort=-creatordate \
-                | awk -v current="${RELEASE_TAG}" '
-                    $0 ~ /^[0-9][0-9]\.[1-4](-M[1-9][0-9]*|\.[0-9]+)$/ && $0 != current {
-                      if (!found) { print; found = 1 }
-                    }
-                  '
-            )
-
-            notes_args=(
-              -f "tag_name=${RELEASE_TAG}"
-              -f "target_commitish=${TARGET_SHA}"
-            )
-            if [ -n "${prev_tag}" ]; then
-              notes_args+=(-f "previous_tag_name=${prev_tag}")
-            fi
-            generated_notes=$(gh api "repos/${repo}/releases/generate-notes" "${notes_args[@]}" --jq '.body')
-
             {
               echo "Workflow run: ${WORKFLOW_RUN_URL}"
               echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
-              if [ -n "${prev_tag}" ]; then
-                echo "Previous release tag: \`${prev_tag}\`"
-              fi
               echo ""
-              echo "## Released Modules"
-              echo ""
-              echo "| Group ID | Artifact ID | Version |"
-              echo "| --- | --- | --- |"
-              # Normalize newline/comma-separated GAV lines (groupId:artifactId:version) into Markdown rows.
-              tr ',' '\n' < "${gavs_file}" | tr -d '\r' | awk -F: '
-                NF == 3 && $1 != "" { printf "| `%s` | `%s` | `%s` |\n", $1, $2, $3 }
-              '
-              if [ -n "${generated_notes}" ]; then
-                echo ""
-                printf '%s\n' "${generated_notes}"
-              fi
+              cat "${notes_file}"
             } > /tmp/body.md
 
             gh release create "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" \
@@ -526,7 +468,7 @@ jobs:
           fi
 
       - name: "Cut lts/YY.Q branch"
-        if: ${{ inputs.ltsRelease && inputs.branch == 'main' }}
+        if: ${{ inputs.branch == 'main' && endsWith(inputs.releaseTag, '.0') }}
         env:
           GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           RELEASE_TAG: ${{ inputs.releaseTag }}
@@ -542,41 +484,30 @@ jobs:
           lts_branch="lts/${BASH_REMATCH[1]}"
 
           # Idempotent retry: skip if lts/YY.Q already points to TARGET_SHA, fail if it points
-          # elsewhere, and create the branch if missing (404 or only prefix-matching refs).
-          err_file=$(mktemp)
-          trap 'rm -f "${err_file}"' EXIT
+          # elsewhere, and create the branch when absent (git ls-remote exit 2).
+          gh auth setup-git --hostname github.com
           branch_action="Created"
 
           set +e
-          existing_json=$(gh api "repos/${repo}/git/ref/heads/${lts_branch}" 2>"${err_file}")
+          ls_out=$(git ls-remote --exit-code "https://github.com/${repo}.git" "refs/heads/${lts_branch}")
           ref_rc=$?
           set -e
           if [ "${ref_rc}" -eq 0 ]; then
-            existing_sha=$(printf '%s' "${existing_json}" | jq -r --arg ref "refs/heads/${lts_branch}" '
-              if type == "object" and .ref == $ref then .object.sha
-              elif type == "array" then ([.[] | select(.ref == $ref)][0].object.sha // "")
-              else ""
-              end
-            ')
+            existing_sha=$(printf '%s\n' "${ls_out}" | awk '{print $1; exit}')
             if [ "${existing_sha}" = "${TARGET_SHA}" ]; then
               echo "Branch ${lts_branch} already exists at ${TARGET_SHA}; skipping."
               branch_action="Verified existing"
-            elif [ -n "${existing_sha}" ]; then
+            else
               echo "::error::Branch '${lts_branch}' already exists at ${existing_sha}, expected ${TARGET_SHA}."
               exit 1
-            else
-              gh api "repos/${repo}/git/refs" -X POST \
-                -f "ref=refs/heads/${lts_branch}" \
-                -f "sha=${TARGET_SHA}" >/dev/null
-              echo "Created branch ${lts_branch} at ${TARGET_SHA}."
             fi
-          elif grep -q "HTTP 404" "${err_file}"; then
+          elif [ "${ref_rc}" -eq 2 ]; then
             gh api "repos/${repo}/git/refs" -X POST \
               -f "ref=refs/heads/${lts_branch}" \
               -f "sha=${TARGET_SHA}" >/dev/null
             echo "Created branch ${lts_branch} at ${TARGET_SHA}."
           else
-            echo "::error::Failed to check branch '${lts_branch}' in ${repo}: $(cat "${err_file}")"
+            echo "::error::Failed to check branch '${lts_branch}' in ${repo} (git ls-remote exit ${ref_rc})."
             exit 1
           fi
           {
