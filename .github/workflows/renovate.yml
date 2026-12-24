@@ -1,10 +1,10 @@
 name: Generate renovate config
-run-name: Renovate core repositories [${{ inputs.type }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}'
+run-name: Renovate rules [${{ inputs.branch }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}
 
 on:
   workflow_call:
     inputs:
-      type:
+      branch:
         type: string
         required: true
       dry-run:
@@ -25,14 +25,11 @@ on:
 
   workflow_dispatch:
     inputs:
-      type:
-        type: choice
-        description: "type"
+      branch:
+        type: string
+        description: "Branch to generate the rules for: main or an LTS branch such as lts/26.4"
         required: true
-        options:
-          - repositories
-          - configuration
-          - test
+        default: main
       dry-run:
         type: boolean
         description: "dry run"
@@ -46,8 +43,11 @@ on:
           - debug
 
 concurrency:
-  group: "renovate-${{ inputs.type }}"
+  # one group for all branches: every LTS run may update renovate-branch-mapping.json in main
+  group: "renovate"
   cancel-in-progress: false
+  # without it a newer run cancels the one that waits, and that branch stays without new rules
+  queue: max
 
 permissions:
   contents: write
@@ -62,11 +62,35 @@ jobs:
       GH_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
       DRY_RUN: ${{ inputs.dry-run }}
       LOG_LEVEL: ${{ inputs.log-level }}
-      TYPE: ${{ inputs.type }}
+      BRANCH: ${{ inputs.branch }}
 
     steps:
+      - name: "Check the branch"
+        shell: bash
+        run: |
+          if [[ ! "${BRANCH}" =~ ^(main|lts/[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::branch must be main or lts/<major>.<minor>, got '${BRANCH}'"
+            exit 1
+          fi
+          if [[ "${BRANCH}" != "main" && "${GITHUB_REF_NAME}" != "main" && "${DRY_RUN}" != "true" ]]; then
+            echo "::error::rules for ${BRANCH} can be written only by a run from main"
+            exit 1
+          fi
+
+      # common rules, renovate-branch-mapping.json
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          # the tip of the branch: a run that waited in the queue would otherwise get an old commit
+          ref: ${{ github.ref }}
+
+      # reference versions, exceptions and generated rules of the branch;
+      # for main it is the branch this run was started from, so that changes can be tried before the merge
+      - name: Checkout the branch
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ inputs.branch == 'main' && github.ref || inputs.branch }}
+          path: target
 
       #      - name: "Cache maven dependencies"
       #        uses: actions/cache@v4
@@ -98,7 +122,7 @@ jobs:
           url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${cliVersion}/${cli_name}-${cliVersionSpecific}-jar-with-dependencies.jar"
           curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
           
-          args="--baseDir=${GITHUB_WORKSPACE}"
+          args="--baseDir=${GITHUB_WORKSPACE}/target"
           args="${args} --type1PomRelativeDir=dependencies/spring-dependencies"
           args="${args} --type2PomRelativeDir=dependencies/quarkus-dependencies"
           args="${args} --gitURL=https://github.com"
@@ -106,12 +130,14 @@ jobs:
           args="${args} --gitEmail=actions@github.com"
           args="${args} --gitPassword=${GH_ACCESS_TOKEN}"
           args="${args} --checkoutParallelism=4"
-          if [[ "${TYPE}" != "configuration" ]]; then
+          if [ "${BRANCH}" = "main" ]; then
             args="${args} --repositoriesFile=.github/config/renovate-repositories.txt"
+          else
+            args="${args} --repositories=https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH}]"
           fi
-          args="${args} --resultOutputFile=diff.yaml"
-          args="${args} --effectiveGavsOutputFile=effective-gavs.txt"
-          args="${args} --implicitGavsOutputFile=implicit-gavs.txt"
+          args="${args} --resultOutputFile=${GITHUB_WORKSPACE}/diff.yaml"
+          args="${args} --effectiveGavsOutputFile=${GITHUB_WORKSPACE}/effective-gavs.txt"
+          args="${args} --implicitGavsOutputFile=${GITHUB_WORKSPACE}/implicit-gavs.txt"
           cmd="java -jar ${cli_name}.jar ${args}"
           echo "running cmd: ${cmd}"
           eval "${cmd}"
@@ -143,22 +169,27 @@ jobs:
         run: |
           # run renovate-config-cli
           cli_name="renovate-config-cli"
-          cliVersion="1.8.2-SNAPSHOT"
-          cliVersionSpecific="1.8.2-20260807.092819-28"
+          cliVersion="1.9.0-SNAPSHOT"
+          cliVersionSpecific="1.9.0-20261224.110204-13"
           url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${cliVersion}/${cli_name}-${cliVersionSpecific}-jar-with-dependencies.jar"
           curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
           
-          branchPrefix="renovate-${GITHUB_REF_NAME}/"
-          
-          defLabels="'renovate:core','branch:${GITHUB_REF_NAME}'"
-          if [ "${TYPE}" = "configuration" ]; then
-            defLabels="${defLabels},'target:configuration'"
-          fi
-          
           args=()
-          args+=("--fromFile=.github/config/renovate.yml")
-          args+=("--fromJson={'branchPrefix':'${branchPrefix}'}")
-          args+=("--fromJson={'labels':[${defLabels}]}")
+          args+=("--fromJson={'packageRules':[{'matchPackageNames':['/.*/'],'labels':['renovate:core','branch:${BRANCH}']}]}")
+          args+=("--exceptionsFile=target/.github/config/renovate-exceptions.yml")
+          args+=("--renovateConfigOutputFormat=JSON")
+
+          if [ "${BRANCH}" != "main" ]; then
+            args+=("--fromFile=.github/config/renovate-lts-common-rules.yml")
+            # the groups of the common rules separate patch updates from agreed minor and major versions
+            args+=("--addGroupName=false")
+            java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-rules.json --strictGavsFile=effective-gavs.txt
+            # no calculated versions here: they would forbid updating the reference versions themselves
+            java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-frameworks-rules.json
+            exit 0
+          fi
+
+          args+=("--fromFile=.github/config/renovate-main-common-rules.yml")
           args+=("--fromJson={'packageRules':[{'matchManagers':['maven'],'groupName':'maven','groupSlug':'maven','addLabels':['group:maven']}]}")
           # go datasource only: the go directive and the toolchain line use golang-version and follow the org-inherited-config rules
           args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchUpdateTypes':['major'],'groupName':'go-major','groupSlug':'go-major','addLabels':['group:go']}]}")
@@ -178,31 +209,65 @@ jobs:
           args+=("--fromJson={'packageRules':[{'matchManagers':['github-actions'],'groupName':'github-actions'}]}")
           args+=("--fromJson={'packageRules':[{'matchPackageNames':['/^com\\\\.netcracker\\\\./'],'groupName':'netcracker','groupSlug':'netcracker','addLabels':['group:netcracker']}]}")
           args+=("--groupNameMapping={'maven':'.*'}")
-          if [ "${TYPE}" = "configuration" ]; then
-            args+=("--patchGavsFile=implicit-gavs.txt")
-          else
-            args+=("--strictGavsFile=effective-gavs.txt")
-          fi
-          args+=("--renovateConfigOutputFile=renovate-core-config.json")
-          args+=("--renovateConfigOutputFormat=JSON")
-          if [ "${DRY_RUN}" = "true" ]; then
-            args+=("--fromJson={'dryRun':'full'}")
-          fi
-          java -jar "${cli_name}.jar" "${args[@]}"
-          
-          # commit renovate-core-config.json if updated
-          git config user.email "actions@github.com"
-          git config user.name "actions"
-          if [ "${DRY_RUN}" = "true" ]; then
-            echo "dry-run: renovate-core-config.json is not committed (see the renovate-core-config artifact)"
-            exit 0
-          fi
-          git add renovate-core-config.json
-          git diff --cached --quiet || git commit -m "Update renovate core config"
-          git push
+          java -jar "${cli_name}.jar" "${args[@]}" --renovateConfigOutputFile=target/renovate-rules.json --strictGavsFile=effective-gavs.txt
 
-      - name: "Upload renovate-core-config.json artifact"
+      - name: "Upload the rules artifact"
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: renovate-core-config
-          path: renovate-core-config.json
+          name: renovate-rules
+          path: |
+            target/renovate-rules.json
+            target/renovate-frameworks-rules.json
+
+      - name: "Validate and commit the rules"
+        shell: bash
+        run: |
+          docker run --rm -v "${PWD}/target":/work -w /work renovate/renovate:latest \
+            renovate-config-validator renovate-rules.json renovate-frameworks-rules.json
+
+          cd target
+          git add renovate-rules.json renovate-frameworks-rules.json
+          git diff --cached --stat
+          if [ "${DRY_RUN}" = "true" ]; then
+            echo "dry-run: the rules are not committed (see the renovate-rules artifact)"
+            exit 0
+          fi
+          git config user.email "actions@github.com"
+          git config user.name "actions"
+          git diff --cached --quiet || git commit -m "chore: update Renovate rules for ${BRANCH}"
+          git push
+
+      - name: "Add the branch to renovate-branch-mapping.json"
+        if: ${{ inputs.branch != 'main' }}
+        shell: bash
+        env:
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          # main may have moved while the rules were being generated
+          git pull --quiet --ff-only
+          jq --arg branch "${BRANCH}" '
+            "Netcracker/qubership-core-infra" as $infra
+            | def rule($repository; $rules): {
+                matchBaseBranches: [$branch],
+                matchRepositories: [$repository],
+                extends: ["github>\($infra):\($rules)#\($branch)"]
+              };
+            if .baseBranchPatterns | index($branch) then .
+            else
+              .baseBranchPatterns += [$branch]
+              | .packageRules += [rule("!\($infra)"; "renovate-rules"), rule($infra; "renovate-frameworks-rules")]
+            end' renovate-branch-mapping.json > mapping.tmp
+          mv mapping.tmp renovate-branch-mapping.json
+
+          git diff -- renovate-branch-mapping.json
+          if [ "${DRY_RUN}" = "true" ] || git diff --quiet -- renovate-branch-mapping.json; then
+            exit 0
+          fi
+          # the validator loads the linked rules from GitHub, so it runs after they are pushed
+          docker run --rm -e GITHUB_COM_TOKEN -v "${PWD}":/work -w /work renovate/renovate:latest \
+            renovate-config-validator renovate-branch-mapping.json
+          git config user.email "actions@github.com"
+          git config user.name "actions"
+          git add renovate-branch-mapping.json
+          git commit -m "chore: connect ${BRANCH} to Renovate"
+          git push

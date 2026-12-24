@@ -3,16 +3,16 @@ name: Validate Renovate Config
 on:
   push:
     paths:
-      - renovate-core-config.json
+      - "renovate-*.json"
   pull_request:
     paths:
-      - renovate-core-config.json
+      - "renovate-*.json"
 
 permissions: read-all
 
 jobs:
   validate-renovate-config:
-    name: Validate renovate.json
+    name: Validate Renovate files
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -20,5 +20,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate renovate.json
-        run: docker run --rm -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator renovate-core-config.json
+      - name: Validate Renovate files
+        env:
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator renovate-*.json

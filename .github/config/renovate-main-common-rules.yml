@@ -1,0 +1,53 @@
+packageRules:
+  - description: "No waiting period, except for Go versions: org-inherited-config.json sets it for them"
+    matchDatasources: [ "!golang-version" ]
+    minimumReleaseAge: "0 days"
+  - matchManagers: [ "maven" ]
+    matchPackageNames: [ "/.*/" ]
+    addLabels: [ "manager:maven" ]
+  - matchManagers: [ "dockerfile" ]
+    matchPackageNames: [ "/.*/" ]
+    addLabels: [ "manager:docker" ]
+  - matchManagers: [ "gomod" ]
+    matchPackageNames: [ "/.*/" ]
+    addLabels: [ "manager:go" ]
+  - matchManagers: [ "github-actions" ]
+    matchPackageNames: [ "/.*/" ]
+    addLabels: [ "manager:github-actions" ]
+  - matchPackageNames:
+      - "/.*/"
+    allowedVersions: "!/.*(redhat|composite|groovyless|jboss|atlassian|preview|does-not-exist|-SNAPSHOT).*/"
+  - matchDatasources: [ "maven" ]
+    registryUrls:
+      - "https://maven-central.storage-download.googleapis.com/maven2"
+      - "https://maven.pkg.github.com/netcracker/*"
+  - description: "Netcracker artifacts are published to GitHub Packages only: do not query Maven Central for them"
+    matchDatasources: [ "maven" ]
+    matchPackageNames: [ "/^com\\.netcracker\\./" ]
+    registryUrls:
+      - "https://maven.pkg.github.com/netcracker/*"
+  - description: "Inter-module SNAPSHOT dependencies are managed by the release process, not by Renovate: skip their lookups"
+    matchDatasources: [ "maven" ]
+    matchCurrentValue: "/-SNAPSHOT$/"
+    enabled: false
+  - matchDatasources: [ "docker" ]
+    matchPackageNames: [ "golang" ]
+    separateMinorPatch: true
+  - description: "Java runtime images: the Java major (e.g. 21 in 21-jre-alpine-3.24) is chosen deliberately, usually an LTS, and is not bumped by Renovate. Updates within the major and digest updates still come."
+    matchDatasources: [ "docker" ]
+    matchPackageNames: [ "eclipse-temurin", "**/eclipse-temurin" ]
+    matchUpdateTypes: [ "major" ]
+    enabled: false
+  - description: "CI JDK passed to actions/setup-java (dep java-jdk, e.g. java-version: '21') is chosen deliberately, usually an LTS, and is not bumped by Renovate. This input is the java-version datasource, not the eclipse-temurin image above. A fully qualified version such as 21.0.9 still receives updates within that major."
+    matchManagers: [ "github-actions" ]
+    matchDatasources: [ "java-version" ]
+    matchPackageNames: [ "java-jdk" ]
+    matchUpdateTypes: [ "major" ]
+    enabled: false
+  - description: "Quarkus platform BOMs share one version (usually one quarkus.platform.version property). Only quarkus-bom and quarkus-maven-plugin get the generated Quarkus pin, so any other io.quarkus.platform artifact (e.g. quarkus-operator-sdk-bom) would bump the shared property past the pin. Disable them; if java-libs starts using another platform BOM, add it to the exclusions so the generator pins it."
+    matchDatasources: [ "maven" ]
+    matchPackageNames:
+      - "/^io\\.quarkus\\.platform:/"
+      - "!io.quarkus.platform:quarkus-bom"
+      - "!io.quarkus.platform:quarkus-maven-plugin"
+    enabled: false

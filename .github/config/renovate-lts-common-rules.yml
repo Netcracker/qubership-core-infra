@@ -1,0 +1,40 @@
+packageRules:
+  - description: "Patch updates only, one PR per branch"
+    matchPackageNames: ["/.*/"]
+    allowedVersions: '/^v?{{major}}\.{{minor}}(\.\d+)+([.-](Final|RELEASE|GA|jre)|\+incompatible)?$/'
+    minimumReleaseAge: "7 days"
+    groupName: "patch versions"
+    groupSlug: "patch"
+  - description: "A move to an agreed minor or major version comes in its own PR"
+    matchUpdateTypes: ["minor", "major"]
+    groupName: "agreed versions"
+    groupSlug: "agreed"
+  - description: "Maven repositories, the same as for main"
+    matchDatasources: ["maven"]
+    registryUrls:
+      - "https://maven-central.storage-download.googleapis.com/maven2"
+      - "https://maven.pkg.github.com/netcracker/*"
+  - description: "All bun modules must have the same version, including indirect ones"
+    matchManagers: ["gomod"]
+    matchPackageNames: ["github.com/uptrace/bun", "github.com/uptrace/bun/**"]
+    matchDepTypes: ["require", "indirect"]
+    enabled: true
+  - description: "Only Maven and Go modules are updated"
+    matchManagers: ["!maven", "!gomod"]
+    enabled: false
+  - description: "The Go version changes only together with a dependency that requires it"
+    matchDatasources: ["golang-version"]
+    enabled: false
+  - description: "The release process sets the versions of internal dependencies"
+    matchPackageNames: ['/^com\.netcracker[.:]/', '/^org\.qubership[.:]/', '/^github\.com/netcracker//i']
+    enabled: false
+  - description: "Other Quarkus platform artifacts share the version property with quarkus-bom"
+    matchDatasources: ["maven"]
+    matchPackageNames:
+      - '/^io\.quarkus\.platform:/'
+      - "!io.quarkus.platform:quarkus-bom"
+      - "!io.quarkus.platform:quarkus-maven-plugin"
+    enabled: false
+  - description: "Go modules without tags have no patch versions"
+    matchUpdateTypes: ["digest"]
+    enabled: false
