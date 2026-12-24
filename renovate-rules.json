@@ -235,11 +235,11 @@
   }, {
     "matchPackageNames" : [ "io.quarkus.platform:quarkus-bom", "io.quarkus.platform:quarkus-maven-plugin", "io.quarkus.platform:quarkus-operator-sdk-bom" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^3.40.2$/"
+    "allowedVersions" : "/^3.40.2.1$/"
   }, {
     "matchPackageNames" : [ "io.quarkus:quarkus-core", "io.quarkus:quarkus-core-deployment", "io.quarkus:quarkus-extension-maven-plugin", "io.quarkus:quarkus-extension-processor", "io.quarkus:quarkus-maven-plugin" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^3.40.2$/"
+    "allowedVersions" : "/^3.40.2.1$/"
   }, {
     "matchPackageNames" : [ "com.google.code.findbugs:jsr305" ],
     "groupName" : "maven",
@@ -247,7 +247,7 @@
   }, {
     "matchPackageNames" : [ "org.springframework.cloud:spring-cloud-dependencies" ],
     "groupName" : "maven",
-    "allowedVersions" : "/^2025.1.5$/"
+    "allowedVersions" : "/^2025.1.6$/"
   }, {
     "matchPackageNames" : [ "org.flywaydb:flyway-core", "org.flywaydb:flyway-database-postgresql" ],
     "groupName" : "maven",
