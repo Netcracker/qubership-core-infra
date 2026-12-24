@@ -1,9 +1,11 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-workflow.json
 #
 # After maven-bulk-release-cli releases modules on qubership-core-java-libs and
-# writes /tmp/release-notes.md, the publish-release job creates one aggregated
-# GitHub Release on releaseTag with gavs.txt and graph.dot attached. Skipped on
-# dry-run. If publish-release fails, use "Re-run failed jobs".
+# writes /tmp/release-notes.md, publish-release creates one aggregated GitHub
+# Release on releaseTag with gavs.txt and graph.dot attached, and cut-lts-branch
+# creates lts/YY.Q when releaseTag is YY.Q.0 on main. Both jobs fail fast if the
+# release or branch already exists and can be retried independently with
+# "Re-run failed jobs" after manual cleanup. Skipped on dry-run.
 #
 # releaseTag rules (validated before maven-bulk-release-cli runs; only main and lts/YY.Q are allowed):
 #   - main     + YY.Q-M<N> (N >= 1): intermediate milestone drop (Latest).
@@ -436,51 +438,32 @@ jobs:
             latest_flag="--latest=false"
           fi
 
-          # Idempotent retry: if the release already exists (for example, after an asset upload
-          # failed or cancelled on a previous attempt), verify it targets TARGET_SHA, re-upload
-          # both assets with --clobber, and publish if it was left as a draft. Fail fast on API
-          # errors instead of falling through to gh release create.
-          err_file=$(mktemp)
-          trap 'rm -f "${err_file}"' EXIT
+          {
+            echo "Workflow run: ${WORKFLOW_RUN_URL}"
+            echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
+            echo ""
+            cat "${notes_file}"
+          } > /tmp/body.md
 
-          set +e
-          release_meta=$(gh release view "${RELEASE_TAG}" --repo "${repo}" --json isDraft,targetCommitish 2>"${err_file}")
-          view_rc=$?
-          set -e
-
-          if [ "${view_rc}" -eq 0 ]; then
-            is_draft=$(printf '%s' "${release_meta}" | jq -r '.isDraft')
-            existing_target=$(printf '%s' "${release_meta}" | jq -r '.targetCommitish')
-            if [ "${existing_target}" != "${TARGET_SHA}" ]; then
-              echo "::error::GitHub Release '${RELEASE_TAG}' already exists on '${existing_target}', expected '${TARGET_SHA}'."
-              exit 1
-            fi
-            echo "GitHub Release ${RELEASE_TAG} already exists in ${repo} at ${TARGET_SHA} (isDraft=${is_draft}); ensuring assets are uploaded."
-            gh release upload "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" --repo "${repo}" --clobber
-            if [ "${is_draft}" = "true" ]; then
-              gh release edit "${RELEASE_TAG}" --repo "${repo}" --draft=false "${latest_flag}"
-            fi
-          elif grep -qi "release not found" "${err_file}"; then
-            {
-              echo "Workflow run: ${WORKFLOW_RUN_URL}"
-              echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
-              echo ""
-              cat "${notes_file}"
-            } > /tmp/body.md
-
-            gh release create "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" \
-              --repo "${repo}" \
-              --target "${TARGET_SHA}" \
-              --title "${title}" \
-              --notes-file /tmp/body.md \
-              "${latest_flag}"
-          else
-            echo "::error::Failed to check GitHub Release '${RELEASE_TAG}' in ${repo}: $(cat "${err_file}")"
+          # Fails fast if the release or tag already exists; remove it manually and use "Re-run failed jobs".
+          gh release create "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" \
+            --repo "${repo}" \
+            --target "${TARGET_SHA}" \
+            --title "${title}" \
+            --notes-file /tmp/body.md \
+            "${latest_flag}" || {
+            echo "::error::Failed to create GitHub Release '${RELEASE_TAG}' in ${repo} at ${TARGET_SHA}. If a release or tag with this name already exists, inspect/remove it manually and click 'Re-run failed jobs'."
             exit 1
-          fi
+          }
 
+  cut-lts-branch:
+    needs: [release, publish-release]
+    if: ${{ !inputs.dryRun && inputs.branch == 'main' && endsWith(inputs.releaseTag, '.0') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
       - name: "Cut lts/YY.Q branch"
-        if: ${{ inputs.branch == 'main' && endsWith(inputs.releaseTag, '.0') }}
         env:
           GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           RELEASE_TAG: ${{ inputs.releaseTag }}
@@ -495,34 +478,15 @@ jobs:
           fi
           lts_branch="lts/${BASH_REMATCH[1]}"
 
-          # Idempotent retry: skip if lts/YY.Q already points to TARGET_SHA, fail if it points
-          # elsewhere, and create the branch when absent (git ls-remote exit 2).
-          gh auth setup-git --hostname github.com
-          branch_action="Created"
-
-          set +e
-          ls_out=$(git ls-remote --exit-code "https://github.com/${repo}.git" "refs/heads/${lts_branch}")
-          ref_rc=$?
-          set -e
-          if [ "${ref_rc}" -eq 0 ]; then
-            existing_sha=$(printf '%s\n' "${ls_out}" | awk '{print $1; exit}')
-            if [ "${existing_sha}" = "${TARGET_SHA}" ]; then
-              echo "Branch ${lts_branch} already exists at ${TARGET_SHA}; skipping."
-              branch_action="Verified existing"
-            else
-              echo "::error::Branch '${lts_branch}' already exists at ${existing_sha}, expected ${TARGET_SHA}."
-              exit 1
-            fi
-          elif [ "${ref_rc}" -eq 2 ]; then
-            gh api "repos/${repo}/git/refs" -X POST \
-              -f "ref=refs/heads/${lts_branch}" \
-              -f "sha=${TARGET_SHA}" >/dev/null
-            echo "Created branch ${lts_branch} at ${TARGET_SHA}."
-          else
-            echo "::error::Failed to check branch '${lts_branch}' in ${repo} (git ls-remote exit ${ref_rc})."
+          # Fails fast (HTTP 422) if lts/YY.Q already exists; inspect/remove it manually and use "Re-run failed jobs".
+          gh api "repos/${repo}/git/refs" -X POST \
+            -f "ref=refs/heads/${lts_branch}" \
+            -f "sha=${TARGET_SHA}" >/dev/null || {
+            echo "::error::Failed to create branch '${lts_branch}' in ${repo} at ${TARGET_SHA}. If the branch already exists, inspect/remove it manually and click 'Re-run failed jobs'."
             exit 1
-          fi
+          }
+          echo "Created branch ${lts_branch} at ${TARGET_SHA}."
           {
             echo "### LTS branch cut"
-            echo "${branch_action} branch \`${lts_branch}\` in \`${repo}\` at \`${TARGET_SHA:0:9}\`."
+            echo "Created branch \`${lts_branch}\` in \`${repo}\` at \`${TARGET_SHA:0:9}\`."
           } >> "${GITHUB_STEP_SUMMARY}"
