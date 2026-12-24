@@ -438,8 +438,17 @@ jobs:
 
           # Idempotent retry: if the release already exists (for example, after an asset upload
           # failed or cancelled on a previous attempt), verify it targets TARGET_SHA, re-upload
-          # both assets with --clobber, and publish if it was left as a draft.
-          if release_meta=$(gh release view "${RELEASE_TAG}" --repo "${repo}" --json isDraft,targetCommitish 2>/dev/null); then
+          # both assets with --clobber, and publish if it was left as a draft. Fail fast on API
+          # errors instead of falling through to gh release create.
+          err_file=$(mktemp)
+          trap 'rm -f "${err_file}"' EXIT
+
+          set +e
+          release_meta=$(gh release view "${RELEASE_TAG}" --repo "${repo}" --json isDraft,targetCommitish 2>"${err_file}")
+          view_rc=$?
+          set -e
+
+          if [ "${view_rc}" -eq 0 ]; then
             is_draft=$(printf '%s' "${release_meta}" | jq -r '.isDraft')
             existing_target=$(printf '%s' "${release_meta}" | jq -r '.targetCommitish')
             if [ "${existing_target}" != "${TARGET_SHA}" ]; then
@@ -451,7 +460,7 @@ jobs:
             if [ "${is_draft}" = "true" ]; then
               gh release edit "${RELEASE_TAG}" --repo "${repo}" --draft=false "${latest_flag}"
             fi
-          else
+          elif grep -qi "release not found" "${err_file}"; then
             {
               echo "Workflow run: ${WORKFLOW_RUN_URL}"
               echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
@@ -465,6 +474,9 @@ jobs:
               --title "${title}" \
               --notes-file /tmp/body.md \
               "${latest_flag}"
+          else
+            echo "::error::Failed to check GitHub Release '${RELEASE_TAG}' in ${repo}: $(cat "${err_file}")"
+            exit 1
           fi
 
       - name: "Cut lts/YY.Q branch"
