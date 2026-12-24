@@ -1,0 +1,10 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "baseBranchPatterns": ["main"],
+  "packageRules": [
+    {
+      "matchBaseBranches": ["main"],
+      "extends": ["github>Netcracker/qubership-core-infra:renovate-rules#main"]
+    }
+  ]
+}
