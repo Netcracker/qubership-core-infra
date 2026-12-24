@@ -43,11 +43,8 @@ on:
           - debug
 
 concurrency:
-  # one group for all branches: every LTS run may update renovate-branch-mapping.json in main
-  group: "renovate"
+  group: "renovate-${{ inputs.branch }}"
   cancel-in-progress: false
-  # without it a newer run cancels the one that waits, and that branch stays without new rules
-  queue: max
 
 permissions:
   contents: write
@@ -77,12 +74,9 @@ jobs:
             exit 1
           fi
 
-      # common rules, renovate-branch-mapping.json
+      # common rules
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          # the tip of the branch: a run that waited in the queue would otherwise get an old commit
-          ref: ${{ github.ref }}
 
       # reference versions, exceptions and generated rules of the branch;
       # for main it is the branch this run was started from, so that changes can be tried before the merge
@@ -133,7 +127,10 @@ jobs:
           if [ "${BRANCH}" = "main" ]; then
             args="${args} --repositoriesFile=.github/config/renovate-repositories.txt"
           else
-            args="${args} --repositories=https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH}]"
+            # TODO: temporary list. Services are not here because Renovate does not update their LTS branches yet;
+            # add them when it does
+            lts_repositories="https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH}]"
+            args="${args} --repositories=${lts_repositories}"
           fi
           args="${args} --resultOutputFile=${GITHUB_WORKSPACE}/diff.yaml"
           args="${args} --effectiveGavsOutputFile=${GITHUB_WORKSPACE}/effective-gavs.txt"
@@ -235,39 +232,4 @@ jobs:
           git config user.email "actions@github.com"
           git config user.name "actions"
           git diff --cached --quiet || git commit -m "chore: update Renovate rules for ${BRANCH}"
-          git push
-
-      - name: "Add the branch to renovate-branch-mapping.json"
-        if: ${{ inputs.branch != 'main' }}
-        shell: bash
-        env:
-          GITHUB_COM_TOKEN: ${{ github.token }}
-        run: |
-          # main may have moved while the rules were being generated
-          git pull --quiet --ff-only
-          jq --arg branch "${BRANCH}" '
-            "Netcracker/qubership-core-infra" as $infra
-            | def rule($repository; $rules): {
-                matchBaseBranches: [$branch],
-                matchRepositories: [$repository],
-                extends: ["github>\($infra):\($rules)#\($branch)"]
-              };
-            if .baseBranchPatterns | index($branch) then .
-            else
-              .baseBranchPatterns += [$branch]
-              | .packageRules += [rule("!\($infra)"; "renovate-rules"), rule($infra; "renovate-frameworks-rules")]
-            end' renovate-branch-mapping.json > mapping.tmp
-          mv mapping.tmp renovate-branch-mapping.json
-
-          git diff -- renovate-branch-mapping.json
-          if [ "${DRY_RUN}" = "true" ] || git diff --quiet -- renovate-branch-mapping.json; then
-            exit 0
-          fi
-          # the validator loads the linked rules from GitHub, so it runs after they are pushed
-          docker run --rm -e GITHUB_COM_TOKEN -v "${PWD}":/work -w /work renovate/renovate:latest \
-            renovate-config-validator renovate-branch-mapping.json
-          git config user.email "actions@github.com"
-          git config user.name "actions"
-          git add renovate-branch-mapping.json
-          git commit -m "chore: connect ${BRANCH} to Renovate"
           git push
