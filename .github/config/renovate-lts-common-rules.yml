@@ -2,7 +2,6 @@ packageRules:
   - description: "Patch updates only, one PR per branch"
     matchPackageNames: ["/.*/"]
     allowedVersions: '/^v?{{major}}\.{{minor}}(\.\d+)+([.-](Final|RELEASE|GA|jre)|\+incompatible)?$/'
-    minimumReleaseAge: "7 days"
     groupName: "patch versions"
     groupSlug: "patch"
   - description: "A move to an agreed minor or major version comes in its own PR"
