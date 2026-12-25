@@ -4,7 +4,7 @@
   "assigneesFromCodeOwners": true,
   "reviewersFromCodeOwners": true,
   "extends": [
-    "github>Netcracker/qubership-core-infra:renovate-frameworks-config"
+    "github>Netcracker/qubership-core-infra//renovate/frameworks-config"
   ],
   "github-actions": {
     "managerFilePatterns": [
