@@ -1,0 +1,86 @@
+{
+  "labels": [
+    "renovate:core",
+    "branch:main"
+  ],
+  "prConcurrentLimit": 20,
+  "minimumReleaseAge": "1 days",
+  "separateMinorPatch": true,
+  "separateMajorMinor": true,
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "type:major"
+      ],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "addLabels": [
+        "type:minor"
+      ],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "addLabels": [
+        "type:patch"
+      ],
+      "enabled": true
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "enabled": true
+    },
+    {
+      "description": "qubership-workflow-hub ships every action under one tag. Patch-only left the reusable workflows on the last patch of an old line. container-package-cleanup 3.x changes retention patterns and is reviewed on its own.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "/^netcracker\\/qubership-workflow-hub(\\/.*)?$/i"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "enabled": true
+    },
+    {
+      "description": "Each line has its own PRs. Without this rule Renovate puts main and all lines into one PR, because they use the same dependencies. The line is the third part of the path: renovate/lts/<line>/",
+      "matchFileNames": [
+        "renovate/lts/**"
+      ],
+      "additionalBranchPrefix": "lts-{{lookup (split packageFileDir '/') 2}}-",
+      "commitMessageSuffix": "(lts/{{lookup (split packageFileDir '/') 2}})",
+      "labels": [
+        "renovate:core",
+        "branch:lts/{{lookup (split packageFileDir '/') 2}}"
+      ]
+    }
+  ]
+}

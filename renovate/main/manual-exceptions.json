@@ -1,0 +1,52 @@
+{
+  "packageRules": [
+    {
+      "description": "OpenTelemetry instrumentation must match the OpenTelemetry SDK managed by Spring Boot (Boot 4.1.x -> SDK 1.62.0 -> instrumentation 2.28.x). Update together with Spring Boot's OpenTelemetry version.",
+      "matchPackageNames": [
+        "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom",
+        "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom-alpha"
+      ],
+      "allowedVersions": "/^2\\.28\\./"
+    },
+    {
+      "description": "Surefire/Failsafe 3.6.0 breaks tests that self-attach a Java agent (Mockito inline mock maker, system-stubs): its StackWalkerStrategy static init calls loadClass on the context class loader, which is null in the JVM Attach Listener thread, so agent attach fails with NoClassDefFoundError. Exclude only the broken release; extend the list if the next one still fails.",
+      "matchPackageNames": [
+        "org.apache.maven.plugins:maven-surefire-plugin",
+        "org.apache.maven.plugins:maven-failsafe-plugin"
+      ],
+      "allowedVersions": "!/^3\\.6\\.0$/"
+    },
+    {
+      "description": "Solution is not ready for Gateway API 1.7.x. Pin sigs.k8s.io/gateway-api to the 1.6 minor; patch updates inside 1.6 still come. Remove this rule when 1.7 is accepted.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "sigs.k8s.io/gateway-api"
+      ],
+      "allowedVersions": "/^v?1\\.6\\./"
+    },
+    {
+      "description": "cert-manager 1.22 requires gateway-api 1.7.0. The gateway-api pin does not stop gomodTidy from rewriting that direct require when cert-manager is updated. Pin cert-manager to the 1.21 minor; patch updates inside 1.21 still come. Remove this rule when Gateway API 1.7 is accepted.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/cert-manager/cert-manager"
+      ],
+      "allowedVersions": "/^v?1\\.21\\./"
+    },
+    {
+      "description": "k8s.io/api, apimachinery and client-go 0.38 switch managedfields to structured-merge-diff v7. gateway-api 1.7, cert-manager 1.22 and openshift/client-go still generate applyconfiguration against v6, so these three do not compile together with that release. Block the 0.38 minor; patch updates below it still come. Remove this rule when those clients publish a v7 build.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/client-go"
+      ],
+      "allowedVersions": "!/^v?0\\.38\\./"
+    }
+  ]
+}

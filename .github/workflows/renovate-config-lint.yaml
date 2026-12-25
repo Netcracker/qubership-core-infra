@@ -3,16 +3,20 @@ name: Validate Renovate Config
 on:
   push:
     paths:
-      - renovate-core-config.json
+      - "renovate*.json"
+      - "renovate/**/*.json"
+      - ".github/scripts/check-renovate-allowed-versions.mjs"
   pull_request:
     paths:
-      - renovate-core-config.json
+      - "renovate*.json"
+      - "renovate/**/*.json"
+      - ".github/scripts/check-renovate-allowed-versions.mjs"
 
 permissions: read-all
 
 jobs:
   validate-renovate-config:
-    name: Validate renovate.json
+    name: Validate Renovate files
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -20,5 +24,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate renovate.json
-        run: docker run --rm -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator renovate-core-config.json
+      - name: Validate Renovate files
+        env:
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          git ls-files -z "renovate*.json" | xargs -0 \
+            docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
+
+      - name: Check allowedVersions
+        run: |
+          git ls-files -z "renovate*.json" | xargs -0 \
+            node .github/scripts/check-renovate-allowed-versions.mjs

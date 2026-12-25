@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "assignAutomerge": true,
+  "assigneesFromCodeOwners": true,
+  "autodiscover": false,
+  "binarySource": "install",
+  "branchConcurrentLimit": 25,
+  "branchPrefix": "renovate-main/",
+  "enabled": true,
+  "extends": [
+    ":semanticCommitTypeAll(chore)"
+  ],
+  "globalExtends": [
+    ":ignoreModulesAndTests",
+    ":dependencyDashboard"
+  ],
+  "hostRules": [
+    {
+      "hostType": "maven",
+      "matchHost": "maven.pkg.github.com",
+      "token": "{{ secrets.renovation_bot_private_packages_read }}"
+    }
+  ],
+  "labels": [
+    "renovate:core",
+    "branch:{{baseBranch}}"
+  ],
+  "minimumReleaseAge": "0 days",
+  "platform": "github",
+  "platformAutomerge": true,
+  "postUpdateOptions": [
+    "gomodUpdateImportPaths",
+    "gomodTidy"
+  ],
+  "prConcurrentLimit": 25,
+  "prCreation": "immediate",
+  "prHourlyLimit": 5,
+  "printConfig": true,
+  "pruneStaleBranches": true,
+  "rebaseWhen": "behind-base-branch",
+  "recreateWhen": "always",
+  "reviewersFromCodeOwners": true,
+  "semanticCommits": "enabled",
+  "vulnerabilityAlerts": {
+    "addLabels": [
+      "security"
+    ],
+    "vulnerabilityFixStrategy": "lowest"
+  }
+}
