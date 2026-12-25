@@ -1,10 +1,12 @@
 name: Connect LTS branch to Renovate
-run-name: Connect ${{ inputs.branch }} to Renovate by @${{ github.actor }}
+run-name: Connect lts/26.1 to Renovate by @${{ github.actor }}
 
 # Opens a pull request that connects an LTS branch to Renovate. The reference versions of the branch are the ones that
 # main has at the moment of the run. The steps for the release engineer are in doc/renovate.md
 
 on:
+  push:
+    branches: ["tmp/connect-test-26.1"]
   workflow_dispatch:
     inputs:
       branch:
@@ -15,7 +17,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: "renovate-connect-${{ inputs.branch }}"
+  group: "renovate-connect-lts/26.1"
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +31,7 @@ jobs:
       run:
         shell: bash # with pipefail, unlike the default shell
     env:
-      BRANCH: ${{ inputs.branch }}
+      BRANCH: lts/26.1
 
     steps:
       - name: "Checkout"
@@ -76,7 +78,7 @@ jobs:
       - name: "Calculate the versions"
         uses: ./.github/actions/renovate-compatible-versions
         with:
-          branch: ${{ inputs.branch }}
+          branch: lts/26.1
           github-token: ${{ secrets.GH_ACCESS_TOKEN }}
 
       - name: "Open the pull request"
