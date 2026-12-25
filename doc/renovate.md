@@ -127,7 +127,27 @@ For an LTS branch, check these causes:
 - A rule in `renovate/lts/common-rules.json` turns the update off. This applies to internal dependencies, GitHub
   Actions, and the Go version.
 
-## The first LTS branch
+## Connect an LTS branch
+
+The steps use `lts/27.1` as an example.
+
+1. Create the `lts/27.1` branch in the libraries and services that belong to the release.
+2. Right after that, in `qubership-core-infra`, run the
+   [Connect LTS branch to Renovate](https://github.com/Netcracker/qubership-core-infra/actions/workflows/renovate-connect-lts.yml)
+   workflow from `main` with `branch` set to `lts/27.1`. It copies the current reference versions of `main` to
+   `renovate/lts/27.1/`, calculates the compatible versions, and opens a pull request from the branch
+   `connect-lts-27.1`. If this branch is left from an earlier run, delete it first.
+3. In the pull request, click **Approve workflows to run** to start the checks.
+4. If `lts/27.1` was created from an older state than the current `main`, the copied reference versions are too new for
+   it. Correct them in both `pom.xml` files of the pull request. Then run the `Generate renovate config` workflow from
+   `connect-lts-27.1` with `branch` set to `lts/27.1` and `dry run` cleared, and click **Approve workflows to run**
+   again.
+5. If the branch needs exceptions, add them to `renovate/lts/27.1/manual-exceptions.json` in the pull request.
+6. Merge the pull request after the `Validate Renovate files` check passes. Do not merge it with a failed check: a
+   broken link between these files stops Renovate in every repository that uses `renovate-core-lts-config.json`,
+   including updates of `main`.
+
+### The first LTS branch
 
 The first LTS branch in `renovate-core-lts-config.json` changes the names of the branches that Renovate creates: they
 now include the target branch. For example, `renovate-main/maven` becomes `renovate-main/main-maven`.
