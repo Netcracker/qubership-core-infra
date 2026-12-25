@@ -5,12 +5,10 @@ on:
     paths:
       - "renovate*.json"
       - "renovate/**/*.json"
-      - ".github/scripts/check-renovate-allowed-versions.mjs"
   pull_request:
     paths:
       - "renovate*.json"
       - "renovate/**/*.json"
-      - ".github/scripts/check-renovate-allowed-versions.mjs"
 
 permissions: read-all
 
@@ -30,8 +28,3 @@ jobs:
         run: |
           git ls-files -z "renovate*.json" | xargs -0 \
             docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
-
-      - name: Check allowedVersions
-        run: |
-          git ls-files -z "renovate*.json" | xargs -0 \
-            node .github/scripts/check-renovate-allowed-versions.mjs

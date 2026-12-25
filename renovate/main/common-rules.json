@@ -1,4 +1,8 @@
 {
+  "description": [
+    "Rules for main of the libraries and services: labels, groups, Maven repositories, and updates that are turned off.",
+    "Edit by hand when a general rule for main changes. A version limit for one dependency goes to manual-exceptions.json."
+  ],
   "packageRules": [
     {
       "matchManagers": [
