@@ -35,7 +35,26 @@ For LTS branches, `allowedVersions` in `manual-exceptions.json` replaces the "pa
 so specify the whole allowed range. For example, `/^3\.6\./` keeps the package on 3.6.x, while `!/^3\.6\.0$/` also
 allows 3.7.0. In JSON, write each backslash twice.
 
-## The first LTS branch
+## Connect an LTS branch
+
+The steps use `lts/27.1` as an example.
+
+1. Create `lts/27.1` in the repositories of the release line.
+2. Right after that, run
+   [Connect LTS branch to Renovate](https://github.com/Netcracker/qubership-core-infra/actions/workflows/renovate-connect-lts.yml)
+   from `main` with `branch` set to `lts/27.1`. The workflow copies the current reference versions of `main`, calculates
+   the library versions, and opens a pull request. If the branch `connect-lts-27.1` is left from an earlier run, delete
+   it first.
+3. In the pull request, click **Approve workflows to run**. If the branch needs exceptions, add them to
+   `renovate/lts/27.1/manual-exceptions.json`.
+4. Merge the pull request after the `Validate Renovate files` check passes. A broken link in these files stops Renovate
+   in every repository that uses `renovate-core-lts-config.json`, including updates of `main`.
+
+The reference versions of `main` are too new for an older branch. Before the merge, set the versions of that branch in
+both `pom.xml` files of the pull request. Then run `Generate renovate config` from the branch of the pull request, with
+`branch` set to the LTS branch and `dry run` cleared, and click **Approve workflows to run** again.
+
+### The first LTS branch
 
 When `renovate-core-lts-config.json` gets its first LTS branch, Renovate adds the target branch to the names of its own
 branches, for example `renovate-main/maven` becomes `renovate-main/main-maven`. In every repository that uses this file,

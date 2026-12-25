@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "For repositories where Renovate updates main and the LTS branches that this file lists.",
-    "Edit by hand when an LTS branch is connected or disconnected. The steps are in doc/renovate.md."
+    "The Connect LTS branch to Renovate workflow adds a branch. Edit by hand to disconnect one. The steps are in doc/renovate.md."
   ],
   "extends": [
     "github>Netcracker/qubership-core-infra:renovate-core-config"
