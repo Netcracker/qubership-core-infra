@@ -5,12 +5,8 @@ run-name: Connect ${{ inputs.branch }} to Renovate by @${{ github.actor }}
 # main has at the moment of the run. The steps for the release engineer are in doc/renovate.md
 
 on:
-  workflow_dispatch:
-    inputs:
-      branch:
-        type: string
-        description: "LTS branch to connect, such as lts/27.1"
-        required: true
+  push:
+    branches: [tmp/renovate-connect-test]
 
 permissions: {}
 
@@ -31,7 +27,7 @@ jobs:
       run:
         shell: bash # with pipefail, unlike the default shell
     env:
-      BRANCH: ${{ inputs.branch }}
+      BRANCH: lts/99.9
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -110,7 +106,7 @@ jobs:
           1. Click **Approve workflows to run** to start the checks.
           2. If the branch needs exceptions, such as a version limit, add them to \`renovate/${BRANCH}/manual-exceptions.json\`.
           EOF
-          gh pr create --base "${GITHUB_REF_NAME}" --head "${PR_BRANCH}" \
+          gh pr create --draft --base "${GITHUB_REF_NAME}" --head "${PR_BRANCH}" \
             --title "feat(renovate): connect ${BRANCH}" --body-file "${RUNNER_TEMP}/body.md" | tee -a "${GITHUB_STEP_SUMMARY}"
 
       - name: "Delete the branch of the pull request if there is no pull request"
