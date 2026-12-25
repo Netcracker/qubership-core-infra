@@ -1,0 +1,55 @@
+# $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-action.json
+name: "Go dependency check"
+description: >
+  Go library adapter of the dependency gate (.github/workflows/dependency-gate-go.yml).
+  Runs family-split and apidiff-exposed and writes go-library findings.v1 files.
+  The gate applies the policy. See README.md next to this file.
+inputs:
+  mode:
+    description: "library"
+    required: true
+  config:
+    description: "effective gate configuration, JSON (detect output config)"
+    required: false
+    default: "{}"
+  modules:
+    description: "JSON array of Go module directories (detect output go-modules)"
+    required: false
+    default: '["."]'
+  base-ref:
+    description: "base revision, HEAD^1 of the PR merge commit; empty skips the baseline"
+    required: false
+    default: ""
+  head-ref:
+    description: "head revision"
+    required: false
+    default: "HEAD"
+  repo-dir:
+    description: "repository checkout"
+    required: false
+    default: "."
+  out-dir:
+    description: "where the findings are written (default $RUNNER_TEMP/dependency-gate-findings)"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install tools
+      if: inputs.mode == 'library'
+      shell: bash
+      run: |
+        # tool versions are pinned; bump them together with library.py
+        GOTOOLCHAIN=local go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260908205506-85c1c2202aba
+
+    - name: Library checks
+      if: inputs.mode == 'library'
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        MODULES: ${{ inputs.modules }}
+        REPO_DIR: ${{ inputs.repo-dir }}
+        BASE_REF: ${{ inputs.base-ref }}
+        HEAD_REF: ${{ inputs.head-ref }}
+        OUT_DIR: ${{ inputs.out-dir }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../dependency-gate/library.py"

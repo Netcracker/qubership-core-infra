@@ -1,4 +1,3 @@
-
-
-# APM dependencies
+**/target/*
+*.pyc
 apm_modules/
