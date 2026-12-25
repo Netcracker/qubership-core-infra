@@ -11,7 +11,9 @@
 #   - main     + YY.Q-M<N> (N >= 1): intermediate milestone drop (Latest).
 #   - main     + YY.Q.0:             quarterly LTS cut (Latest) and creates branch
 #                                    lts/YY.Q at the released commit.
-#   - lts/YY.Q + YY.Q.<N>  (N >= 1): hotfix on matching LTS branch (not Latest).
+#   - lts/YY.Q + YY.Q.<N>  (N >= 1): hotfix on matching LTS branch (not Latest);
+#                                    supports full (moduleToRelease=all) and partial
+#                                    releases (marked as partial in the release body).
 
 name: "Maven bulk release of monorepo core libs"
 run-name: Maven bulk release of monorepo core-libs [${{ inputs.branch }}] [module:${{ inputs.moduleToRelease }}] [dry-run:${{ inputs.dryRun }}] by @${{ github.actor }}'
@@ -248,6 +250,7 @@ jobs:
         id: run-maven-bulk-release-cli
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           GAVS: ${{ steps.download-gavs.outputs.gavs }}
           BRANCH: ${{ inputs.branch }}
           MODULE_TO_RELEASE: ${{ inputs.moduleToRelease }}
@@ -289,6 +292,23 @@ jobs:
           args="${args} --gavsResultFile=/tmp/gavs.txt"
           args="${args} --dependencyGraphFile=/tmp/graph.dot"
           args="${args} --releaseNotesFile=/tmp/release-notes.md"
+
+          # Resolve the latest published drop tag on this line so retries after a failed deploy
+          # do not lose commits from intermediate module tags, while partial LTS releases keep
+          # commits in modules skipped by an earlier partial drop.
+          prev_drop_tag=""
+          if [ "${BRANCH}" = "main" ]; then
+            prev_drop_tag=$(gh release list --repo Netcracker/qubership-core-java-libs --exclude-drafts --limit 200 --json tagName \
+              --jq '[.[].tagName | select(test("^[0-9]{2}\\.[1-4](-M[1-9][0-9]*|\\.0)$"))] | first // ""')
+          elif [[ "${BRANCH}" =~ ^lts/([0-9]{2}\.[1-4])$ ]]; then
+            line_re="${BASH_REMATCH[1]//./\\.}"
+            prev_drop_tag=$(gh release list --repo Netcracker/qubership-core-java-libs --exclude-drafts --limit 200 --json tagName \
+              | jq -r --arg re "^${line_re}\\.[0-9]+$" '[.[].tagName | select(test($re))] | first // ""')
+          fi
+          if [ -n "${prev_drop_tag}" ]; then
+            echo "Using previous drop tag for release notes: ${prev_drop_tag}"
+            args="${args} --releaseNotesSinceTag=${prev_drop_tag}"
+          fi
           
           repositories="https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor-quarkus]
           https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor]
@@ -407,6 +427,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           BRANCH: ${{ inputs.branch }}
+          MODULE_TO_RELEASE: ${{ inputs.moduleToRelease }}
           RELEASE_TAG: ${{ inputs.releaseTag }}
           TARGET_SHA: ${{ needs.release.outputs.release_sha }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -441,6 +462,10 @@ jobs:
           {
             echo "Workflow run: ${WORKFLOW_RUN_URL}"
             echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
+            if [ "${BRANCH}" != "main" ] && [ "${MODULE_TO_RELEASE}" != "all" ]; then
+              echo ""
+              echo "> Partial release starting from \`${MODULE_TO_RELEASE}\`. Only the modules listed below were released; other modules keep their previous versions."
+            fi
             echo ""
             cat "${notes_file}"
           } > /tmp/body.md
