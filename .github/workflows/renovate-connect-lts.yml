@@ -27,7 +27,7 @@ jobs:
       run:
         shell: bash # with pipefail, unlike the default shell
     env:
-      BRANCH: lts/99.9
+      BRANCH: lts/26.4
       GH_TOKEN: ${{ github.token }}
 
     steps:
