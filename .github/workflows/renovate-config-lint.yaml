@@ -3,16 +3,18 @@ name: Validate Renovate Config
 on:
   push:
     paths:
-      - renovate-core-config.json
+      - "renovate*.json"
+      - "renovate/**/*.json"
   pull_request:
     paths:
-      - renovate-core-config.json
+      - "renovate*.json"
+      - "renovate/**/*.json"
 
 permissions: read-all
 
 jobs:
   validate-renovate-config:
-    name: Validate renovate.json
+    name: Validate Renovate files
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -20,5 +22,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate renovate.json
-        run: docker run --rm -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator renovate-core-config.json
+      - name: Validate Renovate files
+        env:
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          # Renovate looks for linked files in main. Point the links at this commit, so that a file and a link to it can
+          # come in one pull request
+          git ls-files -z "renovate*.json" | xargs -0 \
+            sed -i -E "s|(github>Netcracker/qubership-core-infra[^\"#]*)\"|\1#${GITHUB_SHA}\"|"
+          git ls-files -z "renovate*.json" | xargs -0 \
+            docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
+
+      # The validator does not check the links in the top-level "extends" of a file
+      - name: Check that linked files exist
+        run: |
+          git grep -hoE 'github>Netcracker/qubership-core-infra[^"#]*' -- "renovate*.json" |
+            sed -E 's#.*infra(//|:)(.*)#\2.json#' | sort -u | xargs ls
+
+      # The validator accepts a regular expression without the opening or the closing slash
+      - name: Check that allowedVersions values have the /.../ or !/.../ form
+        run: |
+          ! git grep -n '"allowedVersions":' -- "renovate*.json" | grep -vE '"allowedVersions": *"!?/[^"]*/i?"'
