@@ -1,5 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Renovate config of this repository itself, not of the libraries and services. The update rules are in renovate/frameworks-config.json.",
+    "Edit by hand when the pull request reviewers or the files that Renovate scans change."
+  ],
   "assignAutomerge": true,
   "assigneesFromCodeOwners": true,
   "reviewersFromCodeOwners": true,

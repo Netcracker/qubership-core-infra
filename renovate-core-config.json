@@ -1,5 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "For repositories where Renovate updates only main. This file only links to the settings and rules in renovate/.",
+    "Edit by hand only when a linked file is added, renamed, or removed."
+  ],
   "extends": ["github>Netcracker/qubership-core-infra//renovate/common-config"],
   "baseBranchPatterns": ["main"],
   "packageRules": [
