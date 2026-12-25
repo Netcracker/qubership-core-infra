@@ -1,10 +1,10 @@
 name: Generate renovate config
-run-name: Renovate core repositories [${{ inputs.type }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}'
+run-name: Compatible versions [${{ inputs.branch }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}
 
 on:
   workflow_call:
     inputs:
-      type:
+      branch:
         type: string
         required: true
       dry-run:
@@ -25,14 +25,11 @@ on:
 
   workflow_dispatch:
     inputs:
-      type:
-        type: choice
-        description: "type"
+      branch:
+        type: string
+        description: "Branch of the libraries to calculate versions for: main or an LTS branch such as lts/26.4"
         required: true
-        options:
-          - repositories
-          - configuration
-          - test
+        default: main
       dry-run:
         type: boolean
         description: "dry run"
@@ -46,7 +43,7 @@ on:
           - debug
 
 concurrency:
-  group: "renovate-${{ inputs.type }}"
+  group: "renovate-${{ inputs.branch }}"
   cancel-in-progress: false
 
 permissions:
@@ -56,153 +53,44 @@ jobs:
   renovate:
     runs-on: ubuntu-latest
     env:
-      MAVEN_USER: "x-access-token"
-      MAVEN_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
-      MAVEN_GPG_PASSPHRASE: ${{ secrets.maven-gpg-passphrase }}
-      GH_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
       DRY_RUN: ${{ inputs.dry-run }}
       LOG_LEVEL: ${{ inputs.log-level }}
-      TYPE: ${{ inputs.type }}
+      BRANCH: ${{ inputs.branch }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
-      #      - name: "Cache maven dependencies"
-      #        uses: actions/cache@v4
-      #        with:
-      #          path: ~/.m2/repository
-      #          key: ${{ runner.os }}-maven-${{ github.run_id }}
-      #          restore-keys: ${{ runner.os }}-maven-
-
-      - name: "Set up java"
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          java-version: "21"
-          architecture: 'x64'
-          distribution: 'temurin'
-          server-id: github
-          server-username: MAVEN_USER
-          server-password: MAVEN_TOKEN
-          gpg-private-key: ${{ inputs.maven-gpg-private-key }}
-          gpg-passphrase: MAVEN_GPG_PASSPHRASE
-
-      - name: "Run maven-effective-dependencies-cli"
-        id: run-maven-effective-dependencies-cli
+      - name: "Check the branch"
         shell: bash
-        # language="shell script"
         run: |
-          cli_name="maven-effective-dependencies-cli"
-          cliVersion="1.9.0-SNAPSHOT"
-          cliVersionSpecific="1.9.0-20261125.113512-12"
-          url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${cliVersion}/${cli_name}-${cliVersionSpecific}-jar-with-dependencies.jar"
-          curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
-          
-          args="--baseDir=${GITHUB_WORKSPACE}"
-          args="${args} --type1PomRelativeDir=dependencies/spring-dependencies"
-          args="${args} --type2PomRelativeDir=dependencies/quarkus-dependencies"
-          args="${args} --gitURL=https://github.com"
-          args="${args} --gitUsername=actions"
-          args="${args} --gitEmail=actions@github.com"
-          args="${args} --gitPassword=${GH_ACCESS_TOKEN}"
-          args="${args} --checkoutParallelism=4"
-          if [[ "${TYPE}" != "configuration" ]]; then
-            args="${args} --repositoriesFile=.github/config/renovate-repositories.txt"
+          if [[ ! "${BRANCH}" =~ ^(main|lts/[0-9]+\.[0-9]+)$ || ! -d "renovate/${BRANCH}" ]]; then
+            echo "::error::branch must be main or lts/<major>.<minor> and have a folder in renovate/, got '${BRANCH}'"
+            exit 1
           fi
-          args="${args} --resultOutputFile=diff.yaml"
-          args="${args} --effectiveGavsOutputFile=effective-gavs.txt"
-          args="${args} --implicitGavsOutputFile=implicit-gavs.txt"
-          cmd="java -jar ${cli_name}.jar ${args}"
-          echo "running cmd: ${cmd}"
-          eval "${cmd}"
 
-      - name: "Upload implicit-gavs.txt artifact"
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - name: "Calculate the versions"
+        uses: ./.github/actions/renovate-compatible-versions
         with:
-          name: implicit-gavs
-          path: implicit-gavs.txt
+          branch: ${{ inputs.branch }}
+          github-token: ${{ secrets.GH_ACCESS_TOKEN }}
 
-      - name: "Upload effective-gavs.txt artifact"
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: effective-gavs
-          path: effective-gavs.txt
-
-      - name: "Upload diff.yaml artifact"
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: diff.yaml
-          path: diff.yaml
-
-      - name: "Run renovate-config-cli"
-        id: run-renovate-config-cli
+      - name: "Commit the versions"
         shell: bash
-        env:
-          PROJECT_URL: ${{ github.server_url }}/${{ github.repository }}
-        # language="shell script"
         run: |
-          # run renovate-config-cli
-          cli_name="renovate-config-cli"
-          cliVersion="1.8.2-SNAPSHOT"
-          cliVersionSpecific="1.8.2-20260807.092819-28"
-          url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${cliVersion}/${cli_name}-${cliVersionSpecific}-jar-with-dependencies.jar"
-          curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
-          
-          branchPrefix="renovate-${GITHUB_REF_NAME}/"
-          
-          defLabels="'renovate:core','branch:${GITHUB_REF_NAME}'"
-          if [ "${TYPE}" = "configuration" ]; then
-            defLabels="${defLabels},'target:configuration'"
-          fi
-          
-          args=()
-          args+=("--fromFile=.github/config/renovate.yml")
-          args+=("--fromJson={'branchPrefix':'${branchPrefix}'}")
-          args+=("--fromJson={'labels':[${defLabels}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['maven'],'groupName':'maven','groupSlug':'maven','addLabels':['group:maven']}]}")
-          # go datasource only: the go directive and the toolchain line use golang-version and follow the org-inherited-config rules
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchUpdateTypes':['major'],'groupName':'go-major','groupSlug':'go-major','addLabels':['group:go']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchUpdateTypes':['minor'],'groupName':'go-minor','groupSlug':'go-minor','addLabels':['group:go']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchUpdateTypes':['patch'],'groupName':'go-patch','groupSlug':'go-patch','addLabels':['group:go']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchUpdateTypes':['digest'],'groupName':'go-digest','groupSlug':'go-digest','addLabels':['group:go']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchPackageNames':['/(.*netcracker.*)/'],'matchUpdateTypes':['major'],'groupName':'go-netcracker-major','groupSlug':'go-netcracker-major','addLabels':['group:go-netcracker']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchPackageNames':['/(.*netcracker.*)/'],'matchUpdateTypes':['minor'],'groupName':'go-netcracker-minor','groupSlug':'go-netcracker-minor','addLabels':['group:go-netcracker']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchPackageNames':['/(.*netcracker.*)/'],'matchUpdateTypes':['patch'],'groupName':'go-netcracker-patch','groupSlug':'go-netcracker-patch','addLabels':['group:go-netcracker']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchDatasources':['go'],'matchPackageNames':['/(.*netcracker.*)/'],'matchUpdateTypes':['digest'],'groupName':'go-netcracker-digest','groupSlug':'go-netcracker-digest','addLabels':['group:go-netcracker']}]}")
-          # temporary rule to separate update github.com/valyala/fasthttp v1.69.0 → v1.70.0 (manual steps are required)
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchPackageNames':['github.com/valyala/fasthttp'],'matchNewValue':['v1.70.0'],'groupName':'go-fasthttp','groupSlug':'go-fasthttp','addLabels':['group:go']}]}")
-          # bun modules check each other's version at init (pgdialect panics when it differs from bun), so they
-          # must move together. Renovate does not update indirect Go deps by default, which left pgdialect behind
-          # bun in site-management#295; enable them for bun and put all bun modules into one group.
-          args+=("--fromJson={'packageRules':[{'matchManagers':['gomod'],'matchPackageNames':['github.com/uptrace/bun','github.com/uptrace/bun/**'],'matchDepTypes':['require','indirect'],'enabled':true,'groupName':'go-bun','groupSlug':'go-bun','addLabels':['group:go']}]}")
-          args+=("--fromJson={'packageRules':[{'matchManagers':['github-actions'],'groupName':'github-actions'}]}")
-          args+=("--fromJson={'packageRules':[{'matchPackageNames':['/^com\\\\.netcracker\\\\./'],'groupName':'netcracker','groupSlug':'netcracker','addLabels':['group:netcracker']}]}")
-          args+=("--groupNameMapping={'maven':'.*'}")
-          if [ "${TYPE}" = "configuration" ]; then
-            args+=("--patchGavsFile=implicit-gavs.txt")
-          else
-            args+=("--strictGavsFile=effective-gavs.txt")
-          fi
-          args+=("--renovateConfigOutputFile=renovate-core-config.json")
-          args+=("--renovateConfigOutputFormat=JSON")
+          file="renovate/${BRANCH}/autogenerated-compatible-versions.json"
+          git add "${file}"
+          git diff --cached --stat
           if [ "${DRY_RUN}" = "true" ]; then
-            args+=("--fromJson={'dryRun':'full'}")
-          fi
-          java -jar "${cli_name}.jar" "${args[@]}"
-          
-          # commit renovate-core-config.json if updated
-          git config user.email "actions@github.com"
-          git config user.name "actions"
-          if [ "${DRY_RUN}" = "true" ]; then
-            echo "dry-run: renovate-core-config.json is not committed (see the renovate-core-config artifact)"
+            echo "dry-run: the file is not committed (see the compatible-versions artifact)"
             exit 0
           fi
-          git add renovate-core-config.json
-          git diff --cached --quiet || git commit -m "Update renovate core config"
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git commit -m "chore: update compatible versions for ${BRANCH}"
+          # a run for another branch may have pushed its file meanwhile
+          git pull --rebase
           git push
-
-      - name: "Upload renovate-core-config.json artifact"
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: renovate-core-config
-          path: renovate-core-config.json
