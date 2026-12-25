@@ -1,4 +1,8 @@
 {
+  "description": [
+    "Library versions compatible with the reference Spring and Quarkus versions in this folder and with each other.",
+    "Do not edit: the Generate renovate config workflow overwrites this file. Run it for this branch after the reference versions change."
+  ],
   "packageRules": [
     {
       "matchPackageNames": [

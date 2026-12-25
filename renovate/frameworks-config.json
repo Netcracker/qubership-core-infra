@@ -1,4 +1,8 @@
 {
+  "description": [
+    "How Renovate updates this repository, including the reference Spring and Quarkus versions in renovate/main/ and renovate/lts/.",
+    "Edit by hand when the update policy of this repository changes."
+  ],
   "labels": [
     "renovate:core",
     "branch:main"
