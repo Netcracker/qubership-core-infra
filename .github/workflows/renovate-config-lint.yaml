@@ -26,6 +26,10 @@ jobs:
         env:
           GITHUB_COM_TOKEN: ${{ github.token }}
         run: |
+          # Renovate looks for linked files in main. Point the links at this commit, so that a file and a link to it can
+          # come in one pull request
+          git ls-files -z "renovate*.json" | xargs -0 \
+            sed -i -E "s|(github>Netcracker/qubership-core-infra[^\"#]*)\"|\1#${GITHUB_SHA}\"|"
           git ls-files -z "renovate*.json" | xargs -0 \
             docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
 
