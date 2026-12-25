@@ -23,12 +23,16 @@ repository that extends `renovate-branch-mapping.json`, including updates of `ma
    - `spring.boot.version` and `spring-cloud.version` in `dependencies/spring-dependencies/pom.xml`
    - `quarkus.version` in `dependencies/quarkus-dependencies/pom.xml`
 
-3. In the same branch, create `.github/config/renovate-exceptions.yml` with the version limits of this branch. If there
-   are none, the file still has to exist:
+3. In the same branch, create `.github/config/renovate-exceptions.yml` with the version limits of this branch. If the
+   file came from `main`, replace its content: the limits of `main` do not apply here. If there are no limits, the file
+   still has to exist:
 
    ```yaml
    packageRules: []
    ```
+
+   `allowedVersions` in this file replaces the "patch updates only" limit for the package, so specify the whole allowed
+   range. For example, `/^3\.6\./` keeps the package on 3.6.x, while `!/^3\.6\.0$/` also allows 3.7.0.
 
 4. Delete the files that Renovate no longer uses in this branch, if they are there: `.github/config/renovate.yml`,
    `.github/workflows/renovate.yml`, `renovate-core-config.json`, and `renovate-frameworks-config.json`.

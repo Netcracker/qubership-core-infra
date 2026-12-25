@@ -3,11 +3,11 @@ packageRules:
     matchPackageNames: ["/.*/"]
     allowedVersions: '/^v?{{major}}\.{{minor}}(\.\d+)+([.-](Final|RELEASE|GA|jre)|\+incompatible)?$/'
     groupName: "patch versions"
-    groupSlug: "patch"
+    # a PR with one update does not have the group name in its title, so a label shows the update type
+    addLabels: ["type:{{updateType}}"]
   - description: "A move to an agreed minor or major version comes in its own PR"
     matchUpdateTypes: ["minor", "major"]
     groupName: "agreed versions"
-    groupSlug: "agreed"
   - description: "Maven repositories, the same as for main"
     matchDatasources: ["maven"]
     registryUrls:
@@ -34,6 +34,6 @@ packageRules:
       - "!io.quarkus.platform:quarkus-bom"
       - "!io.quarkus.platform:quarkus-maven-plugin"
     enabled: false
-  - description: "Go modules without tags have no patch versions"
-    matchUpdateTypes: ["digest"]
+  - description: "Not patch updates: commits of Go modules without tags, and replacements of one artifact with another"
+    matchUpdateTypes: ["digest", "replacement"]
     enabled: false
