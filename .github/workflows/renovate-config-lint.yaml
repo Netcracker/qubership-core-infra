@@ -28,3 +28,8 @@ jobs:
         run: |
           git ls-files -z "renovate*.json" | xargs -0 \
             docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
+
+      # The validator accepts a regular expression without the opening or the closing slash
+      - name: Check that allowedVersions values have the /.../ or !/.../ form
+        run: |
+          ! git grep -n '"allowedVersions":' -- "renovate*.json" | grep -vE '"allowedVersions": *"!?/[^"]*/i?"'
