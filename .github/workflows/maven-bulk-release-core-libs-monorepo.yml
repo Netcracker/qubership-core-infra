@@ -1,4 +1,19 @@
 # $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-workflow.json
+#
+# After maven-bulk-release-cli releases modules on qubership-core-java-libs and
+# writes /tmp/release-notes.md, publish-release creates one aggregated GitHub
+# Release on releaseTag with gavs.txt and graph.dot attached, and cut-lts-branch
+# creates lts/YY.Q when releaseTag is YY.Q.0 on main. Both jobs fail fast if the
+# release or branch already exists and can be retried independently with
+# "Re-run failed jobs" after manual cleanup. Skipped on dry-run.
+#
+# releaseTag rules (validated before maven-bulk-release-cli runs; only main and lts/YY.Q are allowed):
+#   - main     + YY.Q-M<N> (N >= 1): intermediate milestone drop (Latest).
+#   - main     + YY.Q.0:             quarterly LTS cut (Latest) and creates branch
+#                                    lts/YY.Q at the released commit.
+#   - lts/YY.Q + YY.Q.<N>  (N >= 1): hotfix on matching LTS branch (not Latest);
+#                                    supports full (moduleToRelease=all) and partial
+#                                    releases (marked as partial in the release body).
 
 name: "Maven bulk release of monorepo core libs"
 run-name: Maven bulk release of monorepo core-libs [${{ inputs.branch }}] [module:${{ inputs.moduleToRelease }}] [dry-run:${{ inputs.dryRun }}] by @${{ github.actor }}'
@@ -53,6 +68,10 @@ on:
           - minor
           - major
         default: patch
+      releaseTag:
+        description: "Release tag: YY.Q-M<N> (main drop), YY.Q.0 (main -> cuts lts/YY.Q), or YY.Q.<N> (lts/YY.Q fix); required unless dryRun"
+        type: string
+        default: ""
       skipTest:
         description: "skip tests"
         type: boolean
@@ -70,20 +89,22 @@ concurrency:
   group: "core-libs-monorepo-${{ inputs.branch }}"
   cancel-in-progress: false
 
-permissions:
-  actions: write
-  contents: write
-  packages: write
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      packages: write
     env:
       MAVEN_USER: "x-access-token"
       MAVEN_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
       MAVEN_GPG_PASSPHRASE: ${{ secrets.maven-gpg-passphrase }}
     outputs:
       result: ${{ steps.run-maven-bulk-release-cli.outputs.result }}
+      release_sha: ${{ steps.capture-release-sha.outputs.release_sha }}
 
     steps:
       - name: "Checkout"
@@ -91,6 +112,73 @@ jobs:
         with:
           ref: "main"
           token: '${{ secrets.GH_ACCESS_TOKEN }}'
+          persist-credentials: false
+
+      - name: "Validate releaseTag input"
+        if: ${{ !inputs.dryRun }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+          RELEASE_TAG: ${{ inputs.releaseTag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="Netcracker/qubership-core-java-libs"
+          if [ -z "${RELEASE_TAG}" ]; then
+            echo "::error::releaseTag is required when dryRun is false (for example, 27.1-M1, 27.1.0, or 26.4.1)."
+            exit 1
+          fi
+
+          # Only main and lts/YY.Q are allowed; releaseTag format determines the release mode.
+          if [ "${BRANCH}" = "main" ]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[0-9]{2}\.[1-4](-M[1-9][0-9]*|\.0)$ ]]; then
+              echo "::error::Invalid releaseTag '${RELEASE_TAG}' for main. Expected YY.Q-M<N> (N >= 1) or YY.Q.0 (cuts lts/YY.Q)."
+              exit 1
+            fi
+          elif [[ "${BRANCH}" =~ ^lts/([0-9]{2}\.[1-4])$ ]]; then
+            # Escape dots in YY.Q (e.g. 26.4 -> 26\.4) so regex matches literal dot, not any char.
+            line="${BASH_REMATCH[1]}"
+            if ! [[ "${RELEASE_TAG}" =~ ^${line//./\\.}\.[1-9][0-9]*$ ]]; then
+              echo "::error::Invalid releaseTag '${RELEASE_TAG}' for ${BRANCH}. Expected ${line}.<N> with N >= 1."
+              exit 1
+            fi
+          else
+            echo "::error::Unsupported branch '${BRANCH}' for non-dry-run release. Expected main or lts/YY.Q."
+            exit 1
+          fi
+
+          # git ls-remote --exit-code returns 0 on exact ref match, 2 when absent, and another code on error.
+          gh auth setup-git --hostname github.com
+          repo_url="https://github.com/${repo}.git"
+
+          set +e
+          git ls-remote --exit-code --quiet "${repo_url}" "refs/tags/${RELEASE_TAG}"
+          rc=$?
+          set -e
+          if [ "${rc}" -eq 0 ]; then
+            echo "::error::Tag '${RELEASE_TAG}' already exists in ${repo}."
+            exit 1
+          elif [ "${rc}" -ne 2 ]; then
+            echo "::error::Failed to check tag '${RELEASE_TAG}' in ${repo} (git ls-remote exit ${rc})."
+            exit 1
+          fi
+
+          # When cutting a new LTS branch (main + YY.Q.0), fail fast if lts/YY.Q already exists.
+          if [ "${BRANCH}" = "main" ] && [[ "${RELEASE_TAG}" =~ ^([0-9]{2}\.[1-4])\.0$ ]]; then
+            lts_branch="lts/${BASH_REMATCH[1]}"
+            set +e
+            git ls-remote --exit-code --quiet "${repo_url}" "refs/heads/${lts_branch}"
+            branch_rc=$?
+            set -e
+            if [ "${branch_rc}" -eq 0 ]; then
+              echo "::error::Branch '${lts_branch}' already exists in ${repo}. Cannot cut ${RELEASE_TAG} again."
+              exit 1
+            elif [ "${branch_rc}" -ne 2 ]; then
+              echo "::error::Failed to check branch '${lts_branch}' in ${repo} (git ls-remote exit ${branch_rc})."
+              exit 1
+            fi
+          fi
+          echo "Validated releaseTag=${RELEASE_TAG} for branch=${BRANCH}."
 
       - name: "Download GAVs from another release workflow(s)"
         id: download-gavs
@@ -162,6 +250,7 @@ jobs:
         id: run-maven-bulk-release-cli
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
           GAVS: ${{ steps.download-gavs.outputs.gavs }}
           BRANCH: ${{ inputs.branch }}
           MODULE_TO_RELEASE: ${{ inputs.moduleToRelease }}
@@ -171,8 +260,8 @@ jobs:
           LOG_TO_CONSOLE: ${{ inputs.logsToConsole }}
         # language="shell script"
         run: |
-          cliVersion="1.9.0-SNAPSHOT"
-          cliVersionSpecific="1.9.0-20261125.113512-12"
+          cliVersion="1.10.0-SNAPSHOT"
+          cliVersionSpecific="1.10.0-20261225.135919-1"
           url="https://maven.pkg.github.com/Netcracker/qubership-core-infra/org.qubership.cloud/maven-bulk-release-cli/${cliVersion}/maven-bulk-release-cli-${cliVersionSpecific}-jar-with-dependencies.jar"
           curl -L -o "maven-bulk-release-cli.jar" -H "Authorization: Bearer ${MAVEN_TOKEN}" "${url}"
           cli_jar="maven-bulk-release-cli.jar"
@@ -202,6 +291,24 @@ jobs:
           args="${args} --summaryFile=${GITHUB_STEP_SUMMARY}"
           args="${args} --gavsResultFile=/tmp/gavs.txt"
           args="${args} --dependencyGraphFile=/tmp/graph.dot"
+          args="${args} --releaseNotesFile=/tmp/release-notes.md"
+
+          # Resolve the latest published drop tag on this line so retries after a failed deploy
+          # do not lose commits from intermediate module tags, while partial LTS releases keep
+          # commits in modules skipped by an earlier partial drop.
+          prev_drop_tag=""
+          if [ "${BRANCH}" = "main" ]; then
+            prev_drop_tag=$(gh release list --repo Netcracker/qubership-core-java-libs --exclude-drafts --limit 200 --json tagName \
+              --jq '[.[].tagName | select(test("^[0-9]{2}\\.[1-4](-M[1-9][0-9]*|\\.0)$"))] | first // ""')
+          elif [[ "${BRANCH}" =~ ^lts/([0-9]{2}\.[1-4])$ ]]; then
+            line_re="${BASH_REMATCH[1]//./\\.}"
+            prev_drop_tag=$(gh release list --repo Netcracker/qubership-core-java-libs --exclude-drafts --limit 200 --json tagName \
+              | jq -r --arg re "^${line_re}\\.[0-9]+$" '[.[].tagName | select(test($re))] | first // ""')
+          fi
+          if [ -n "${prev_drop_tag}" ]; then
+            echo "Using previous drop tag for release notes: ${prev_drop_tag}"
+            args="${args} --releaseNotesSinceTag=${prev_drop_tag}"
+          fi
           
           repositories="https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor-quarkus]
           https://github.com/Netcracker/qubership-core-java-libs[branch=${BRANCH},pomFolder=core-blue-green-state-monitor]
@@ -251,6 +358,20 @@ jobs:
           echo "running cmd: ${cmd}"
           eval "${cmd}"
 
+      - name: "Capture released branch commit"
+        id: capture-release-sha
+        if: ${{ !inputs.dryRun }}
+        env:
+          BRANCH: ${{ inputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Read HEAD directly from the local clone pushed by maven-bulk-release-cli to avoid
+          # racing with concurrent merges to the remote branch.
+          sha=$(git -C /tmp/Netcracker/qubership-core-java-libs rev-parse HEAD)
+          echo "release_sha=${sha}" >> "${GITHUB_OUTPUT}"
+          echo "Captured release_sha=${sha} on ${BRANCH}."
+
       - name: "Upload gavs artifact"
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -263,9 +384,134 @@ jobs:
           name: graph.dot
           path: /tmp/graph.dot
 
+      - name: "Upload release-notes artifact"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-notes.md
+          path: /tmp/release-notes.md
+
       - name: "Upload logs artifact"
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: logs
           path: /tmp/logs/
+
+  publish-release:
+    needs: release
+    if: ${{ !inputs.dryRun }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: "Download gavs.txt artifact"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gavs.txt
+          path: /tmp/release-artifacts
+
+      - name: "Download graph.dot artifact"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: graph.dot
+          path: /tmp/release-artifacts
+
+      - name: "Download release-notes.md artifact"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes.md
+          path: /tmp/release-artifacts
+
+      - name: "Publish GitHub Release"
+        env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+          MODULE_TO_RELEASE: ${{ inputs.moduleToRelease }}
+          RELEASE_TAG: ${{ inputs.releaseTag }}
+          TARGET_SHA: ${{ needs.release.outputs.release_sha }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="Netcracker/qubership-core-java-libs"
+          gavs_file="/tmp/release-artifacts/gavs.txt"
+          graph_file="/tmp/release-artifacts/graph.dot"
+          notes_file="/tmp/release-artifacts/release-notes.md"
+
+          if [ ! -s "${gavs_file}" ]; then
+            echo "::error::Missing or empty ${gavs_file}."
+            exit 1
+          fi
+          if [ ! -f "${graph_file}" ]; then
+            echo "::error::Missing ${graph_file}."
+            exit 1
+          fi
+          if [ ! -s "${notes_file}" ]; then
+            echo "::error::Missing or empty ${notes_file}."
+            exit 1
+          fi
+
+          title="Core Java Libs ${RELEASE_TAG}"
+          latest_flag="--latest"
+          if [ "${BRANCH}" != "main" ]; then
+            title="${title} (${BRANCH})"
+            latest_flag="--latest=false"
+          fi
+
+          {
+            echo "Workflow run: ${WORKFLOW_RUN_URL}"
+            echo "Branch: \`${BRANCH}\` | Commit: \`${TARGET_SHA:0:9}\`"
+            if [ "${BRANCH}" != "main" ] && [ "${MODULE_TO_RELEASE}" != "all" ]; then
+              echo ""
+              echo "> Partial release starting from \`${MODULE_TO_RELEASE}\`. Only the modules listed below were released; other modules keep their previous versions."
+            fi
+            echo ""
+            cat "${notes_file}"
+          } > /tmp/body.md
+
+          # Fails fast if the release or tag already exists; remove it manually and use "Re-run failed jobs".
+          gh release create "${RELEASE_TAG}" "${gavs_file}" "${graph_file}" \
+            --repo "${repo}" \
+            --target "${TARGET_SHA}" \
+            --title "${title}" \
+            --notes-file /tmp/body.md \
+            "${latest_flag}" || {
+            echo "::error::Failed to create GitHub Release '${RELEASE_TAG}' in ${repo} at ${TARGET_SHA}. If a release or tag with this name already exists, inspect/remove it manually and click 'Re-run failed jobs'."
+            exit 1
+          }
+
+  cut-lts-branch:
+    needs: [release, publish-release]
+    if: ${{ !inputs.dryRun && inputs.branch == 'main' && endsWith(inputs.releaseTag, '.0') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: "Cut lts/YY.Q branch"
+        env:
+          GH_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          RELEASE_TAG: ${{ inputs.releaseTag }}
+          TARGET_SHA: ${{ needs.release.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="Netcracker/qubership-core-java-libs"
+          if ! [[ "${RELEASE_TAG}" =~ ^([0-9]{2}\.[1-4])\.0$ ]]; then
+            echo "::error::Unexpected releaseTag '${RELEASE_TAG}' for LTS branch cut. Expected YY.Q.0."
+            exit 1
+          fi
+          lts_branch="lts/${BASH_REMATCH[1]}"
+
+          # Fails fast (HTTP 422) if lts/YY.Q already exists; inspect/remove it manually and use "Re-run failed jobs".
+          gh api "repos/${repo}/git/refs" -X POST \
+            -f "ref=refs/heads/${lts_branch}" \
+            -f "sha=${TARGET_SHA}" >/dev/null || {
+            echo "::error::Failed to create branch '${lts_branch}' in ${repo} at ${TARGET_SHA}. If the branch already exists, inspect/remove it manually and click 'Re-run failed jobs'."
+            exit 1
+          }
+          echo "Created branch ${lts_branch} at ${TARGET_SHA}."
+          {
+            echo "### LTS branch cut"
+            echo "Created branch \`${lts_branch}\` in \`${repo}\` at \`${TARGET_SHA:0:9}\`."
+          } >> "${GITHUB_STEP_SUMMARY}"
