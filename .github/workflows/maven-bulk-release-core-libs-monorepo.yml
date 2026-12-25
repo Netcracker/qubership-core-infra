@@ -260,8 +260,8 @@ jobs:
           LOG_TO_CONSOLE: ${{ inputs.logsToConsole }}
         # language="shell script"
         run: |
-          cliVersion="1.9.0-SNAPSHOT"
-          cliVersionSpecific="1.9.0-20261125.113512-12"
+          cliVersion="1.10.0-SNAPSHOT"
+          cliVersionSpecific="1.10.0-20261225.135919-1"
           url="https://maven.pkg.github.com/Netcracker/qubership-core-infra/org.qubership.cloud/maven-bulk-release-cli/${cliVersion}/maven-bulk-release-cli-${cliVersionSpecific}-jar-with-dependencies.jar"
           curl -L -o "maven-bulk-release-cli.jar" -H "Authorization: Bearer ${MAVEN_TOKEN}" "${url}"
           cli_jar="maven-bulk-release-cli.jar"
