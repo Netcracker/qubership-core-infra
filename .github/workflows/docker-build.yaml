@@ -130,7 +130,7 @@ jobs:
           curl https://raw.githubusercontent.com/Netcracker/qubership-core-infra/main/.github/metadata-action-go-config.yml -o .github/metadata-action-go-config.yml
 
       - name: Create name
-        uses: netcracker/qubership-workflow-hub/actions/metadata-action@2ce06b6025299e677e945f75bd627b13e6b82e49 # v3.2.0
+        uses: netcracker/qubership-workflow-hub/actions/metadata-action@4db2f6be38c74391f8206c813febc187f2b7afeb # v3.3.0
         id: metadata
         with:
           configuration-path: .github/metadata-action-go-config.yml
@@ -165,7 +165,7 @@ jobs:
         component: ${{ fromJson(needs.load_config.outputs.components) }}
     steps:
       - name: Docker
-        uses: netcracker/qubership-workflow-hub/actions/docker-action@2ce06b6025299e677e945f75bd627b13e6b82e49 # v3.2.0
+        uses: netcracker/qubership-workflow-hub/actions/docker-action@4db2f6be38c74391f8206c813febc187f2b7afeb # v3.3.0
         with:
           ref: ${{ inputs.ref }}
           dry-run: ${{ inputs.dry-run }}
