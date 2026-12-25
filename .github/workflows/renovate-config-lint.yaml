@@ -33,6 +33,12 @@ jobs:
           git ls-files -z "renovate*.json" | xargs -0 \
             docker run --rm -e GITHUB_COM_TOKEN -v "$PWD":/work -w /work renovate/renovate:latest renovate-config-validator
 
+      # The validator does not check the links in the top-level "extends" of a file
+      - name: Check that linked files exist
+        run: |
+          git grep -hoE 'github>Netcracker/qubership-core-infra[^"#]*' -- "renovate*.json" |
+            sed -E 's#.*infra(//|:)(.*)#\2.json#' | sort -u | xargs ls
+
       # The validator accepts a regular expression without the opening or the closing slash
       - name: Check that allowedVersions values have the /.../ or !/.../ form
         run: |
