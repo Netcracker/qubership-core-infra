@@ -1,8 +1,13 @@
 {
+  "description": [
+    "How Renovate updates this repository, including the reference Spring and Quarkus versions in renovate/main/ and renovate/lts/.",
+    "Edit by hand when the update policy of this repository changes."
+  ],
   "labels": [
     "renovate:core",
     "branch:main"
   ],
+  "prConcurrentLimit": 20,
   "minimumReleaseAge": "1 days",
   "separateMinorPatch": true,
   "separateMajorMinor": true,
@@ -68,6 +73,18 @@
         "major"
       ],
       "enabled": true
+    },
+    {
+      "description": "Each line has its own PRs. Without this rule Renovate puts main and all lines into one PR, because they use the same dependencies. The line is the third part of the path: renovate/lts/<line>/",
+      "matchFileNames": [
+        "renovate/lts/**"
+      ],
+      "additionalBranchPrefix": "lts-{{lookup (split packageFileDir '/') 2}}-",
+      "commitMessageSuffix": "(lts/{{lookup (split packageFileDir '/') 2}})",
+      "labels": [
+        "renovate:core",
+        "branch:lts/{{lookup (split packageFileDir '/') 2}}"
+      ]
     }
   ]
 }
