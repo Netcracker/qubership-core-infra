@@ -10,8 +10,8 @@
     <packaging>pom</packaging>
 
     <modules>
-        <module>dependencies/spring-dependencies</module>
-        <module>dependencies/quarkus-dependencies</module>
+        <module>renovate/main/spring-dependencies</module>
+        <module>renovate/main/quarkus-dependencies</module>
     </modules>
 
     <licenses>

@@ -2,3 +2,6 @@
 
 # APM dependencies
 apm_modules/
+
+# maven-effective-dependencies-cli writes it next to pom.xml
+effective-pom.xml
