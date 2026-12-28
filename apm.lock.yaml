@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.40.3
+apm_version: 1.0.2
 manifest_targets:
 - antigravity
 - claude
@@ -27,7 +27,7 @@ dependencies:
     .cursor/rules/cloud-core-release-notes-authoring.mdc: sha256:a142a4eddf370d846e65d92d42e6bc85c53039cbbea65e6386c1ef81e5cbd588
   source: local
   local_path: ./agent-packages/cloud-core-release-notes-authoring
-  content_hash: sha256:b534b465cf28059767ef9489c742ac2585be741d2ae2ded822eab071d408291e
+  content_hash: sha256:c7b07c697affcf971dff8076507750400960237c46115e206d9201989bd39a33
 deployments:
 - kind: project-relative
   target: antigravity
