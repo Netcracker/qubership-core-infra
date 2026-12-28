@@ -44,12 +44,14 @@ Pull requests that fix a vulnerability have the `security` label and do not foll
 Renovate proposes the lowest version that fixes all known vulnerabilities, and it can be a new minor or major version,
 also in an LTS branch.
 
-Close such a pull request to an LTS branch in two cases:
+In an LTS branch, two cases need more than a merge:
 
-- It updates Spring or Quarkus in a library. Update the reference versions of the branch in this repository instead,
-  and run the workflow. Then update the library by hand to the new reference version: while the library has the
-  vulnerable version, Renovate proposes only the fix that you closed.
-- The branch must not move to the proposed version. Update the dependency by hand to the latest suitable patch version.
+- The pull request updates Spring or Quarkus in a library. First update the reference versions of the branch in this
+  repository and run the workflow. Then merge the pull request if its version is not newer than the reference version.
+  Do not close it: while the library has the vulnerable version, Renovate proposes only this fix and not the reference
+  version. After the merge, Renovate updates the library to the reference version.
+- The branch must not move to the proposed version. Close the pull request and update the dependency by hand to the
+  latest suitable patch version.
 
 In LTS branches, Renovate does not open a closed pull request with one update again for the same version. After you
 close a major update, it does not propose that major version again, even to fix another vulnerability. To get the pull
