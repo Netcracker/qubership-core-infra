@@ -84,6 +84,18 @@
       "labels": [
         "renovate:core",
         "branch:lts/{{lookup (split packageFileDir '/') 2}}"
+      ],
+      "prBodyNotes": [
+        "After the merge, run [Generate renovate config](https://github.com/Netcracker/qubership-core-infra/actions/workflows/renovate.yml) from `main` with `branch` set to `lts/{{lookup (split packageFileDir '/') 2}}`. Until then, Renovate keeps updating the libraries to the versions calculated for the previous reference versions."
+      ]
+    },
+    {
+      "description": "Renovate does not calculate the library versions again after an update of the reference versions, so the PR reminds about it",
+      "matchFileNames": [
+        "renovate/main/**"
+      ],
+      "prBodyNotes": [
+        "After the merge, run [Generate renovate config](https://github.com/Netcracker/qubership-core-infra/actions/workflows/renovate.yml) from `main` with `branch` set to `main`. Until then, Renovate keeps updating the libraries to the versions calculated for the previous reference versions."
       ]
     }
   ]

@@ -24,6 +24,13 @@
       "groupName": "compatible versions"
     },
     {
+      "description": "A closed PR with one update stays closed, for example a vulnerability fix that an LTS branch cannot take. For main, common-config.json sets always, and Renovate opens closed PRs again",
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "recreateWhen": "auto"
+    },
+    {
       "description": "Maven repositories, the same as for main",
       "matchDatasources": [
         "maven"
