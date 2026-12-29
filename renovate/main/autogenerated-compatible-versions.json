@@ -148,6 +148,9 @@
     "matchPackageNames" : [ "org.apache.curator:curator-recipes" ],
     "allowedVersions" : "/^5.9.0$/"
   }, {
+    "matchPackageNames" : [ "tools.jackson.core:jackson-core", "tools.jackson.core:jackson-databind" ],
+    "allowedVersions" : "/^3.1.9$/"
+  }, {
     "matchPackageNames" : [ "org.apache.logging.log4j:log4j-api" ],
     "allowedVersions" : "/^2.26.1$/"
   }, {
