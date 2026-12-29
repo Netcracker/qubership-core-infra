@@ -1,0 +1,259 @@
+{
+  "description" : [ "Library versions compatible with the reference Spring and Quarkus versions in this folder and with each other.", "Do not edit: the Generate renovate config workflow overwrites this file. Run it for this branch after the reference versions change." ],
+  "packageRules" : [ {
+    "matchPackageNames" : [ "org.assertj:assertj-core" ],
+    "allowedVersions" : "/^3.27.7$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.commons:commons-dbcp2" ],
+    "allowedVersions" : "/^2.13.0$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.commons:commons-lang3" ],
+    "allowedVersions" : "/^3.18.0$/"
+  }, {
+    "matchPackageNames" : [ "com.squareup.okhttp3:mockwebserver", "com.squareup.okhttp3:okhttp" ],
+    "allowedVersions" : "/^4.12.0$/"
+  }, {
+    "matchPackageNames" : [ "org.slf4j:slf4j-api", "org.slf4j:slf4j-log4j12", "org.slf4j:slf4j-reload4j", "org.slf4j:slf4j-simple" ],
+    "allowedVersions" : "/^2.0.18$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.httpcomponents:httpclient" ],
+    "allowedVersions" : "/^4.5.14$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.httpcomponents:httpcore" ],
+    "allowedVersions" : "/^4.4.16$/"
+  }, {
+    "matchPackageNames" : [ "ch.qos.logback:logback-classic", "ch.qos.logback:logback-core" ],
+    "allowedVersions" : "/^1.5.34$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson.module:jackson-module-parameter-names" ],
+    "allowedVersions" : "/^2.21.7$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson.core:jackson-annotations" ],
+    "allowedVersions" : "/^2.21$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson.core:jackson-databind" ],
+    "allowedVersions" : "/^2.21.7$/"
+  }, {
+    "matchPackageNames" : [ "org.postgresql:postgresql" ],
+    "allowedVersions" : "/^42.7.13$/"
+  }, {
+    "matchPackageNames" : [ "commons-io:commons-io" ],
+    "allowedVersions" : "/^2.20.0$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml" ],
+    "allowedVersions" : "/^2.21.7$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.httpcomponents.client5:httpclient5" ],
+    "allowedVersions" : "/^5.5.2$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework:spring-aop", "org.springframework:spring-beans", "org.springframework:spring-context", "org.springframework:spring-core", "org.springframework:spring-expression", "org.springframework:spring-jdbc", "org.springframework:spring-test", "org.springframework:spring-tx", "org.springframework:spring-web", "org.springframework:spring-webflux", "org.springframework:spring-webmvc" ],
+    "allowedVersions" : "/^6.2.19$/"
+  }, {
+    "matchPackageNames" : [ "io.smallrye:jandex" ],
+    "allowedVersions" : "/^3.4.0$/"
+  }, {
+    "matchPackageNames" : [ "io.smallrye:jandex-maven-plugin" ],
+    "allowedVersions" : "/^3.5.3$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson:jackson-bom" ],
+    "allowedVersions" : "/^2.21.4$/"
+  }, {
+    "matchPackageNames" : [ "io.quarkus.platform:quarkus-bom", "io.quarkus.platform:quarkus-maven-plugin", "io.quarkus.platform:quarkus-operator-sdk-bom" ],
+    "allowedVersions" : "/^3.27.6.1$/"
+  }, {
+    "matchPackageNames" : [ "io.quarkus:quarkus-bom", "io.quarkus:quarkus-core", "io.quarkus:quarkus-core-deployment", "io.quarkus:quarkus-devtools-common", "io.quarkus:quarkus-extension-maven-plugin", "io.quarkus:quarkus-extension-processor", "io.quarkus:quarkus-maven-plugin", "io.quarkus:quarkus-rest-client" ],
+    "allowedVersions" : "/^3.27.6.1$/"
+  }, {
+    "matchPackageNames" : [ "io.opentelemetry.instrumentation:opentelemetry-kafka-clients-2.6", "io.opentelemetry.instrumentation:opentelemetry-kafka-clients-common" ],
+    "allowedVersions" : "/^2.10.0-alpha$/"
+  }, {
+    "matchPackageNames" : [ "io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter" ],
+    "allowedVersions" : "/^2.10.0$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.transaction:jakarta.transaction-api" ],
+    "allowedVersions" : "/^2.0.1$/"
+  }, {
+    "matchPackageNames" : [ "com.google.code.findbugs:jsr305" ],
+    "allowedVersions" : "/^3.0.2$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.cloud:spring-cloud-config-client" ],
+    "allowedVersions" : "/^4.3.4$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.cloud:spring-cloud-dependencies" ],
+    "allowedVersions" : "/^2025.0.3$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.cloud:spring-cloud-starter", "org.springframework.cloud:spring-cloud-starter-consul-config" ],
+    "allowedVersions" : "/^4.3.3$/"
+  }, {
+    "matchPackageNames" : [ "org.flywaydb:flyway-core", "org.flywaydb:flyway-database-postgresql" ],
+    "allowedVersions" : "/^11.11.2$/"
+  }, {
+    "matchPackageNames" : [ "org.mockito:mockito-core", "org.mockito:mockito-junit-jupiter" ],
+    "allowedVersions" : "/^5.18.0$/"
+  }, {
+    "matchPackageNames" : [ "org.testcontainers:cassandra", "org.testcontainers:clickhouse", "org.testcontainers:consul", "org.testcontainers:junit-jupiter", "org.testcontainers:kafka", "org.testcontainers:mongodb", "org.testcontainers:postgresql", "org.testcontainers:testcontainers", "org.testcontainers:testcontainers-bom" ],
+    "allowedVersions" : "/^1.21.4$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.validation:jakarta.validation-api" ],
+    "allowedVersions" : "/^3.1.1$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.security:spring-security-core", "org.springframework.security:spring-security-oauth2-client", "org.springframework.security:spring-security-test" ],
+    "allowedVersions" : "/^6.5.11$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.httpcomponents.core5:httpcore5" ],
+    "allowedVersions" : "/^5.3.6$/"
+  }, {
+    "matchPackageNames" : [ "org.hibernate.orm:hibernate-processor" ],
+    "allowedVersions" : "/^7.1.36.Final$/"
+  }, {
+    "matchPackageNames" : [ "org.jboss.resteasy:resteasy-core" ],
+    "allowedVersions" : "/^6.2.19.Final$/"
+  }, {
+    "matchPackageNames" : [ "com.nimbusds:nimbus-jose-jwt" ],
+    "allowedVersions" : "/^10.4.2$/"
+  }, {
+    "matchPackageNames" : [ "org.jboss.logmanager:jboss-logmanager" ],
+    "allowedVersions" : "/^3.1.2.Final$/"
+  }, {
+    "matchPackageNames" : [ "io.reactivex.rxjava2:rxjava" ],
+    "allowedVersions" : "/^2.2.21$/"
+  }, {
+    "matchPackageNames" : [ "org.awaitility:awaitility" ],
+    "allowedVersions" : "/^4.3.0$/"
+  }, {
+    "matchPackageNames" : [ "io.projectreactor.netty:reactor-netty" ],
+    "allowedVersions" : "/^1.2.18$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.data:spring-data-cassandra", "org.springframework.data:spring-data-mongodb" ],
+    "allowedVersions" : "/^4.5.13$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.data:spring-data-commons", "org.springframework.data:spring-data-jpa", "org.springframework.data:spring-data-redis" ],
+    "allowedVersions" : "/^3.5.13$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.inject:jakarta.inject-api" ],
+    "allowedVersions" : "/^2.0.1$/"
+  }, {
+    "matchPackageNames" : [ "org.wiremock:wiremock-standalone" ],
+    "allowedVersions" : "/^3.9.2$/"
+  }, {
+    "matchPackageNames" : [ "org.projectlombok:lombok" ],
+    "allowedVersions" : "/^1.18.46$/"
+  }, {
+    "matchPackageNames" : [ "io.vertx:vertx-core", "io.vertx:vertx-stomp" ],
+    "allowedVersions" : "/^4.5.35$/"
+  }, {
+    "matchPackageNames" : [ "com.google.guava:guava" ],
+    "allowedVersions" : "/^33.4.8-jre$/"
+  }, {
+    "matchPackageNames" : [ "org.jsoup:jsoup" ],
+    "allowedVersions" : "/^1.23.2$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.maven.plugin-tools:maven-plugin-annotations" ],
+    "allowedVersions" : "/^3.15.1$/"
+  }, {
+    "matchPackageNames" : [ "com.rabbitmq:amqp-client" ],
+    "allowedVersions" : "/^5.25.0$/"
+  }, {
+    "matchPackageNames" : [ "com.google.code.gson:gson" ],
+    "allowedVersions" : "/^2.13.2$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.logging.log4j:log4j-core", "org.apache.logging.log4j:log4j-slf4j-impl" ],
+    "allowedVersions" : "/^2.24.3$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.maven:maven-artifact", "org.apache.maven:maven-plugin-api" ],
+    "allowedVersions" : "/^3.9.11$/"
+  }, {
+    "matchPackageNames" : [ "com.fasterxml.jackson.datatype:jackson-datatype-jdk8", "com.fasterxml.jackson.datatype:jackson-datatype-jsr310" ],
+    "allowedVersions" : "/^2.21.7$/"
+  }, {
+    "matchPackageNames" : [ "com.github.docker-java:docker-java-api" ],
+    "allowedVersions" : "/^3.4.2$/"
+  }, {
+    "matchPackageNames" : [ "com.ecwid.consul:consul-api" ],
+    "allowedVersions" : "/^1.4.5$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.amqp:spring-amqp", "org.springframework.amqp:spring-rabbit" ],
+    "allowedVersions" : "/^3.2.12$/"
+  }, {
+    "matchPackageNames" : [ "org.jetbrains:annotations" ],
+    "allowedVersions" : "/^26.0.2$/"
+  }, {
+    "matchPackageNames" : [ "org.yaml:snakeyaml" ],
+    "allowedVersions" : "/^2.4$/"
+  }, {
+    "matchPackageNames" : [ "at.yawk.lz4:lz4-java" ],
+    "allowedVersions" : "/^1.11.4$/"
+  }, {
+    "matchPackageNames" : [ "io.projectreactor:reactor-core" ],
+    "allowedVersions" : "/^3.8.7$/"
+  }, {
+    "matchPackageNames" : [ "io.projectreactor:reactor-test" ],
+    "allowedVersions" : "/^3.7.19$/"
+  }, {
+    "matchPackageNames" : [ "junit:junit" ],
+    "allowedVersions" : "/^4.13.2$/"
+  }, {
+    "matchPackageNames" : [ "org.mongodb:mongodb-driver-sync" ],
+    "allowedVersions" : "/^5.5.2$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.kafka:spring-kafka", "org.springframework.kafka:spring-kafka-test" ],
+    "allowedVersions" : "/^3.3.16$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.el:jakarta.el-api" ],
+    "allowedVersions" : "/^6.0.1$/"
+  }, {
+    "matchPackageNames" : [ "io.micrometer:micrometer-core", "io.micrometer:micrometer-registry-prometheus" ],
+    "allowedVersions" : "/^1.15.12$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.ws.rs:jakarta.ws.rs-api" ],
+    "allowedVersions" : "/^3.1.0$/"
+  }, {
+    "matchPackageNames" : [ "org.bitbucket.b_c:jose4j" ],
+    "allowedVersions" : "/^0.9.6$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.boot:spring-boot", "org.springframework.boot:spring-boot-actuator", "org.springframework.boot:spring-boot-autoconfigure", "org.springframework.boot:spring-boot-dependencies", "org.springframework.boot:spring-boot-starter-actuator", "org.springframework.boot:spring-boot-starter-parent", "org.springframework.boot:spring-boot-starter-test", "org.springframework.boot:spring-boot-starter-web", "org.springframework.boot:spring-boot-starter-webflux", "org.springframework.boot:spring-boot-test" ],
+    "allowedVersions" : "/^3.5.16$/"
+  }, {
+    "matchPackageNames" : [ "org.junit.jupiter:junit-jupiter", "org.junit.jupiter:junit-jupiter-api", "org.junit.jupiter:junit-jupiter-engine" ],
+    "allowedVersions" : "/^5.13.4$/"
+  }, {
+    "matchPackageNames" : [ "com.zaxxer:HikariCP" ],
+    "allowedVersions" : "/^6.3.3$/"
+  }, {
+    "matchPackageNames" : [ "com.jayway.jsonpath:json-path" ],
+    "allowedVersions" : "/^2.9.0$/"
+  }, {
+    "matchPackageNames" : [ "jakarta.servlet:jakarta.servlet-api" ],
+    "allowedVersions" : "/^6.0.0$/"
+  }, {
+    "matchPackageNames" : [ "redis.clients:jedis" ],
+    "allowedVersions" : "/^6.0.0$/"
+  }, {
+    "matchPackageNames" : [ "io.grpc:grpc-netty-shaded", "io.grpc:grpc-protobuf", "io.grpc:grpc-stub" ],
+    "allowedVersions" : "/^1.69.1$/"
+  }, {
+    "matchPackageNames" : [ "io.fabric8:kubernetes-client", "io.fabric8:kubernetes-client-bom" ],
+    "allowedVersions" : "/^7.3.2$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.maven.plugins:maven-deploy-plugin" ],
+    "allowedVersions" : "/^3.1.4$/"
+  }, {
+    "matchPackageNames" : [ "org.freemarker:freemarker" ],
+    "allowedVersions" : "/^2.3.35$/"
+  }, {
+    "matchPackageNames" : [ "org.junit:junit-bom" ],
+    "allowedVersions" : "/^5.12.2$/"
+  }, {
+    "matchPackageNames" : [ "org.apache.maven.wagon:wagon-provider-api" ],
+    "allowedVersions" : "/^3.5.3$/"
+  }, {
+    "matchPackageNames" : [ "io.undertow:undertow-servlet", "io.undertow:undertow-websockets-jsr" ],
+    "allowedVersions" : "/^2.3.24.Final$/"
+  }, {
+    "matchPackageNames" : [ "org.springframework.retry:spring-retry" ],
+    "allowedVersions" : "/^2.0.13$/"
+  }, {
+    "matchPackageNames" : [ "com.h2database:h2" ],
+    "allowedVersions" : "/^2.3.232$/"
+  } ]
+}
