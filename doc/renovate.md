@@ -90,7 +90,8 @@ such vulnerabilities in another way, for example with a security scanner.
 ## Automerge and code freeze
 
 Maven `minor` and `patch` updates on `main` and LTS branches use GitHub auto-merge (`platformAutomerge: true`) once
-required checks pass and Renovate Approver approves.
+required checks pass and Renovate Approver approves, except `minor` vulnerability fixes on LTS branches (see
+[Vulnerability fixes](#vulnerability-fixes)).
 
 Before starting a Java bulk release:
 
