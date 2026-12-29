@@ -122,15 +122,6 @@
       ],
       "isVulnerabilityAlert": true,
       "automerge": false
-    },
-    {
-      "description": "Apply the global code freeze switch after the Maven automerge rules.",
-      "matchPackageNames": [
-        "/.*/"
-      ],
-      "extends": [
-        "github>Netcracker/qubership-core-infra//renovate/automerge-freeze"
-      ]
     }
   ]
 }
