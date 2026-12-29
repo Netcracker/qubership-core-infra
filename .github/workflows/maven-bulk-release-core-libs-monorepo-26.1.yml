@@ -73,18 +73,7 @@ permissions:
   packages: write
 
 jobs:
-  check-renovate-freeze:
-    name: Check Renovate freeze
-    permissions:
-      contents: read
-    uses: ./.github/workflows/renovate-automerge-freeze-check.yml
-    with:
-      dry-run: ${{ inputs.dryRun }}
-      repositories: Netcracker/qubership-core-java-libs
-      branch: ${{ inputs.branch }}
-
   release:
-    needs: [check-renovate-freeze]
     runs-on: ubuntu-latest
     env:
       MAVEN_USER: "x-access-token"
@@ -99,6 +88,14 @@ jobs:
         with:
           ref: "main"
           token: '${{ secrets.GH_ACCESS_TOKEN }}'
+
+      - name: "Check Renovate automerge freeze"
+        uses: ./.github/actions/check-renovate-freeze
+        with:
+          dry-run: ${{ inputs.dryRun }}
+          repositories: Netcracker/qubership-core-java-libs
+          branch: ${{ inputs.branch }}
+          github-token: ${{ github.token }}
 
       - name: "Download GAVs from another release workflow(s)"
         id: download-gavs

@@ -4,5 +4,13 @@
     "Code freeze switch for Renovate automerge. Managed by the Renovate automerge freeze workflow.",
     "An empty packageRules list leaves automerge active; a blanket automerge: false rule freezes automerge."
   ],
-  "packageRules": []
+  "packageRules": [
+    {
+      "description": "Code freeze: PRs are still created, nothing is automerged.",
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "automerge": false
+    }
+  ]
 }

@@ -1,0 +1,122 @@
+# $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-action.json
+name: "Check Renovate automerge freeze"
+description: >-
+  Verifies that renovate/automerge-freeze.json is frozen and that no open PR
+  targeting the release branch in the given repositories has GitHub auto-merge
+  enabled. Runs inside the release job so Re-run failed jobs re-checks the guard.
+
+inputs:
+  dry-run:
+    description: "Warn instead of failing when automerge is not frozen or open auto-merge PRs exist"
+    required: false
+    default: "false"
+  repositories:
+    description: "Comma-separated owner/repo list to check for open PRs with GitHub auto-merge enabled"
+    required: false
+    default: ""
+  branch:
+    description: "Target base branch to filter open auto-merge PRs (empty checks all open PRs)"
+    required: false
+    default: ""
+  github-token:
+    description: "Read-only GitHub token for GraphQL queries"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Verify Renovate automerge freeze and open auto-merge PRs
+      shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry-run }}
+        REPOSITORIES: ${{ inputs.repositories }}
+        BRANCH: ${{ inputs.branch }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        file="renovate/automerge-freeze.json"
+        if [ ! -f "${file}" ]; then
+          echo "::error::${file} not found in checkout"
+          exit 1
+        fi
+
+        problems=()
+
+        if jq -e 'any(.packageRules[]?; .automerge == false and .matchPackageNames == ["/.*/"])' "${file}" >/dev/null; then
+          echo "Renovate automerge is frozen (${file})."
+        else
+          jq_status=$?
+          if [ "${jq_status}" -ne 1 ]; then
+            echo "::error::Failed to parse ${file} (jq exit ${jq_status})"
+            exit "${jq_status}"
+          fi
+          problems+=("Renovate automerge is NOT frozen (${file}). Run the 'Renovate automerge freeze' workflow with automerge=off before starting a release.")
+        fi
+
+        if [ -n "${REPOSITORIES}" ]; then
+          query='query($owner: String!, $name: String!, $endCursor: String) {
+            repository(owner: $owner, name: $name) {
+              pullRequests(states: OPEN, first: 100, after: $endCursor) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  url
+                  baseRefName
+                  title
+                  autoMergeRequest { enabledAt }
+                }
+              }
+            }
+          }'
+          active_prs=()
+          IFS=',' read -ra repo_list <<< "${REPOSITORIES}"
+          for raw_repo in "${repo_list[@]}"; do
+            repo="$(echo "${raw_repo}" | xargs)"
+            if [ -z "${repo}" ]; then
+              continue
+            fi
+            if [[ ! "${repo}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Invalid repository identifier '${repo}' (expected owner/repo)"
+              exit 1
+            fi
+            owner="${repo%%/*}"
+            name="${repo#*/}"
+            response="$(gh api graphql --paginate -f owner="${owner}" -f name="${name}" -f query="${query}")"
+            while IFS= read -r line; do
+              [ -n "${line}" ] && active_prs+=("${line}")
+            done < <(printf '%s\n' "${response}" | jq -r --arg branch "${BRANCH}" '
+              .data.repository.pullRequests.nodes[]
+              | select(.autoMergeRequest != null)
+              | select($branch == "" or .baseRefName == $branch)
+              | "\(.url) [\(.baseRefName)] \(.title)"
+            ')
+          done
+
+          if [ "${#active_prs[@]}" -gt 0 ]; then
+            pr_list="$(printf '%s; ' "${active_prs[@]}")"
+            problems+=("Open PRs with active GitHub auto-merge found (disable via 'gh pr merge --disable-auto' or wait for Renovate): ${pr_list%; }")
+          else
+            echo "No open PRs with active GitHub auto-merge found in: ${REPOSITORIES}${BRANCH:+ (branch: ${BRANCH})}."
+          fi
+        fi
+
+        if [ "${#problems[@]}" -eq 0 ]; then
+          echo "Renovate automerge state: **frozen**, no open auto-merge PRs." >> "${GITHUB_STEP_SUMMARY}"
+          exit 0
+        fi
+
+        if [ "${DRY_RUN}" = "true" ]; then
+          echo "> [!WARNING]" >> "${GITHUB_STEP_SUMMARY}"
+          for msg in "${problems[@]}"; do
+            echo "::warning::${msg} (dry-run: continuing)"
+            echo "> - ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+          done
+          echo "> Continuing because dry-run is enabled." >> "${GITHUB_STEP_SUMMARY}"
+          exit 0
+        fi
+
+        echo "> [!CAUTION]" >> "${GITHUB_STEP_SUMMARY}"
+        for msg in "${problems[@]}"; do
+          echo "::error::${msg}"
+          echo "> - ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+        done
+        exit 1

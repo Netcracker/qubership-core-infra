@@ -12,7 +12,7 @@
 # With `dry-run: true`, previews the diff without committing or pushing (allowed from any branch).
 # With `dry-run: false`, must run from `main` (fails otherwise).
 #
-# For the read-only release guard, see .github/workflows/renovate-automerge-freeze-check.yml.
+# For the read-only release guard, see .github/actions/check-renovate-freeze/action.yml.
 
 name: Renovate automerge freeze
 run-name: Renovate automerge [${{ inputs.automerge }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}

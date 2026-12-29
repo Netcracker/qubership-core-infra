@@ -98,9 +98,10 @@ Before starting a Java bulk release:
 1. Run the `Renovate automerge freeze` workflow on `main` with `automerge` set to `off` and `dry-run` cleared.
 2. For any already-open Renovate PR that still has GitHub auto-merge enabled, wait for Renovate to update it or disable
    auto-merge manually (`gh pr merge --disable-auto`).
-3. Java bulk release workflows run `Check Renovate automerge freeze` first, checking both `renovate/automerge-freeze.json`
-   and open PRs with active GitHub auto-merge targeting the release branch: a real release fails if either check fails;
-   a `dry-run` release logs warnings and continues.
+3. Java bulk release workflows run `.github/actions/check-renovate-freeze` inside the `release` job (so `Re-run failed
+   jobs` re-checks it too), verifying both `renovate/automerge-freeze.json` and open PRs with active GitHub auto-merge
+   targeting the release branch: a real release fails if either check fails; a `dry-run` release logs warnings and
+   continues.
 4. After the release finishes, run `Renovate automerge freeze` with `automerge` set to `on`.
 
 ## Vulnerability fixes
