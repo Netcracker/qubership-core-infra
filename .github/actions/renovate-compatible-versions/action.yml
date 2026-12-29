@@ -29,8 +29,8 @@ runs:
       env:
         GH_ACCESS_TOKEN: ${{ inputs.github-token }}
       run: |
-        version="1.9.0-SNAPSHOT"
-        build="1.9.0-20261225.133502-15"
+        version="1.10.0-SNAPSHOT"
+        build="1.10.0-20261229.082333-2"
         for cli_name in maven-effective-dependencies-cli renovate-config-cli; do
           url="https://maven.pkg.github.com/Netcracker/qubership-core-bulk-release/org.qubership.cloud/${cli_name}/${version}/${cli_name}-${build}-jar-with-dependencies.jar"
           curl -L -sS --fail-with-body -o "${cli_name}.jar" -H "Authorization: Bearer ${GH_ACCESS_TOKEN}" "${url}" || { echo "::error::failed to download ${cli_name} from ${url}"; cat "${cli_name}.jar"; exit 1; }
