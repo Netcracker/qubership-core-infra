@@ -92,7 +92,18 @@ concurrency:
 permissions: {}
 
 jobs:
+  check-renovate-freeze:
+    name: Check Renovate freeze
+    permissions:
+      contents: read
+    uses: ./.github/workflows/renovate-automerge-freeze-check.yml
+    with:
+      dry-run: ${{ inputs.dryRun }}
+      repositories: Netcracker/qubership-core-java-libs
+      branch: ${{ inputs.branch }}
+
   release:
+    needs: [check-renovate-freeze]
     runs-on: ubuntu-latest
     permissions:
       actions: write

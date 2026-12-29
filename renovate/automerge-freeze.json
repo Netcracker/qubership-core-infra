@@ -1,0 +1,8 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Code freeze switch for Renovate automerge. Managed by the Renovate automerge freeze workflow.",
+    "An empty packageRules list leaves automerge active; a blanket automerge: false rule freezes automerge."
+  ],
+  "packageRules": []
+}

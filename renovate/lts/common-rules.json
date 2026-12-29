@@ -98,6 +98,39 @@
         "replacement"
       ],
       "enabled": false
+    },
+    {
+      "description": "All repositories: automerge Maven minor and patch updates via GitHub auto-merge once required checks pass and Renovate Approver approves.",
+      "matchManagers": [
+        "maven"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "LTS branches: keep minor and major vulnerability fixes manual; patch vulnerability fixes still automerge.",
+      "matchManagers": [
+        "maven"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "isVulnerabilityAlert": true,
+      "automerge": false
+    },
+    {
+      "description": "Apply the global code freeze switch after the Maven automerge rules.",
+      "matchPackageNames": [
+        "/.*/"
+      ],
+      "extends": [
+        "github>Netcracker/qubership-core-infra//renovate/automerge-freeze"
+      ]
     }
   ]
 }

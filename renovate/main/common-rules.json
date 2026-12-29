@@ -138,6 +138,12 @@
       "matchManagers": [
         "maven"
       ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
       "groupName": "maven",
       "groupSlug": "maven",
       "addLabels": [
@@ -330,11 +336,29 @@
       "matchPackageNames": [
         "/^com\\.netcracker\\./"
       ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
       "groupName": "netcracker",
       "groupSlug": "netcracker",
       "addLabels": [
         "group:netcracker"
       ]
+    },
+    {
+      "description": "All repositories: automerge Maven minor and patch updates via GitHub auto-merge once required checks pass and Renovate Approver approves.",
+      "matchManagers": [
+        "maven"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "pr"
     }
   ]
 }

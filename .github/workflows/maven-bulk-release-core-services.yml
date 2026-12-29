@@ -52,7 +52,18 @@ permissions:
   packages: write
 
 jobs:
+  check-renovate-freeze:
+    name: Check Renovate freeze
+    permissions:
+      contents: read
+    uses: ./.github/workflows/renovate-automerge-freeze-check.yml
+    with:
+      dry-run: ${{ inputs.dryRun }}
+      repositories: ${{ inputs.repositoryToRelease == 'all' && 'Netcracker/qubership-core-config-server,Netcracker/qubership-core-core-operator' || format('Netcracker/{0}', inputs.repositoryToRelease) }}
+      branch: ${{ inputs.branch }}
+
   release:
+    needs: [check-renovate-freeze]
     runs-on: ubuntu-latest
     env:
       MAVEN_USER: "x-access-token"
