@@ -11,6 +11,10 @@ mkdir -p "${tmp_dir}/bin"
 cat <<'EOF' > "${tmp_dir}/bin/gh"
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ " $* " != *" --paginate "* ]]; then
+  echo "Expected gh api graphql --paginate" >&2
+  exit 1
+fi
 printf '%s\n' "${FAKE_GH_RESPONSE}"
 EOF
 chmod +x "${tmp_dir}/bin/gh"

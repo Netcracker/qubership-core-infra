@@ -5,7 +5,7 @@
 #             (`matchPackageNames: ["/.*/"]`) to renovate/automerge-freeze.json and pushing to main.
 #             Renovate still opens PRs and stops enabling GitHub auto-merge on new runs.
 #             PRs that already had GitHub auto-merge enabled before the freeze still need
-#             a Renovate run or manual `gh pr merge --disable-auto` before starting a release.
+#             a Renovate run or manual `gh pr merge <PR-URL> --disable-auto` before starting a release.
 #   - `on`  — lifts code freeze by clearing `packageRules` in renovate/automerge-freeze.json
 #             and pushing to main.
 #
