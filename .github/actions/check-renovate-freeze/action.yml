@@ -58,57 +58,7 @@ runs:
         REPOSITORIES: ${{ inputs.repositories }}
         BRANCH: ${{ inputs.branch }}
         GH_TOKEN: ${{ inputs.github-token }}
-      run: |
-        set -euo pipefail
-        query='query($owner: String!, $name: String!, $endCursor: String) {
-          repository(owner: $owner, name: $name) {
-            pullRequests(states: OPEN, first: 100, after: $endCursor) {
-              pageInfo { hasNextPage endCursor }
-              nodes {
-                url
-                baseRefName
-                title
-                autoMergeRequest { enabledAt }
-              }
-            }
-          }
-        }'
-
-        active_prs=()
-        IFS=',' read -ra repo_list <<< "${REPOSITORIES}"
-        for raw_repo in "${repo_list[@]}"; do
-          repo="$(echo "${raw_repo}" | xargs)"
-          if [ -z "${repo}" ]; then
-            continue
-          fi
-          if [[ ! "${repo}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
-            echo "::error::Invalid repository identifier '${repo}' (expected owner/repo)"
-            exit 1
-          fi
-          owner="${repo%%/*}"
-          name="${repo#*/}"
-          response="$(gh api graphql --paginate -f owner="${owner}" -f name="${name}" -f query="${query}")"
-          while IFS= read -r line; do
-            [ -n "${line}" ] && active_prs+=("${line}")
-          done < <(printf '%s\n' "${response}" | jq -r --arg branch "${BRANCH}" '
-            .data.repository.pullRequests.nodes[]
-            | select(.autoMergeRequest != null)
-            | select($branch == "" or .baseRefName == $branch)
-            | "\(.url) [\(.baseRefName)] \(.title)"
-          ')
-        done
-
-        if [ "${#active_prs[@]}" -gt 0 ]; then
-          pr_list="$(printf '%s; ' "${active_prs[@]}")"
-          {
-            echo "problem<<EOF"
-            echo "Open PRs with active GitHub auto-merge found (disable via 'gh pr merge --disable-auto' or wait for Renovate): ${pr_list%; }"
-            echo "EOF"
-          } >> "${GITHUB_OUTPUT}"
-        else
-          echo "No open PRs with active GitHub auto-merge found in: ${REPOSITORIES}${BRANCH:+ (branch: ${BRANCH})}."
-          echo "problem=" >> "${GITHUB_OUTPUT}"
-        fi
+      run: bash "${{ github.action_path }}/check-open-prs.sh"
 
     - name: Report freeze check result
       shell: bash
