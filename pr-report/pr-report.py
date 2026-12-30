@@ -41,6 +41,10 @@ def classify_repo_type(topics):
         return "service"
     return "other"
 
+
+def classify_branch(base):
+    return base if base == "main" or base.startswith("lts/") else "other"
+
 RETRY_DELAYS = [0.5, 1, 2]
 
 
@@ -151,6 +155,7 @@ def parse_pr(repo, pr, checks):
         "created_at": pr["created_at"][:10],
         "updated_at": pr["updated_at"][:10],
         "base": pr["base"]["ref"],
+        "branch": classify_branch(pr["base"]["ref"]),
         "checks": checks,
         "is_bot": pr["user"]["login"] in BOTS,
         "lang": classify_lang(repo.get("topics", [])),

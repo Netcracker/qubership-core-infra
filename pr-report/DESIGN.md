@@ -26,6 +26,7 @@ Business logic lives in Python, not in the template:
 | `is_bot` | author login ∈ `BOTS` set |
 | `lang` | `go` / `java` / `other` based on repo topics |
 | `repo_type` | `lib` (topic `lib`) / `service` (topic `cloud-core`) / `other` |
+| `branch` | base branch name for `main` and `lts/*` / `other` for the rest |
 
 These fields are written into `data-*` attributes on each table row. The template and JS only read them.
 
@@ -47,6 +48,7 @@ A self-contained single-file HTML page rendered via Jinja2. The table has 9 colu
 - Author type: All / Bot / Developer
 - Language: All / Go / Java / Other
 - Repo type: All / Lib / Service / Other
+- Base branch: All / `main` / each `lts/*` branch that has PRs in the report / Other
 - "Show All" button resets all filters at once
 
 **Checks column**: clickable indicator (●) linking to the PR checks page + individual ✗ links per failed check with the check name in a tooltip.
