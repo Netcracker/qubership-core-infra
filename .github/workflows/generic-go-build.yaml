@@ -89,6 +89,13 @@ on:
         type: string
         default: './...'
 
+      # Test configuration
+      go-test-timeout:
+        description: 'Time limit for the tests of one package, passed to go test as -timeout, for example "20m". 0 disables the limit. Applies to every module.'
+        required: false
+        type: string
+        default: '10m'
+
       # Git reference configuration
       ref:
         description: 'Git reference (branch, tag, or SHA) to checkout and build'
@@ -305,12 +312,14 @@ jobs:
 
       - name: Test with coverage
         working-directory: ${{ matrix.module.dir }}
+        env:
+          GO_TEST_TIMEOUT: ${{ inputs.go-test-timeout }}
         shell: bash
         run: |
           set -euo pipefail
           echo "::info:: Running tests with coverage..."
           echo "::info:: Using cover packages: ${{ matrix.module.cover_packages }}"
-          go test -v ./... -coverpkg="${{ matrix.module.cover_packages }}" -coverprofile coverage.out
+          go test -v ./... -timeout="$GO_TEST_TIMEOUT" -coverpkg="${{ matrix.module.cover_packages }}" -coverprofile coverage.out
 
       - name: Prepare coverage artifact
         if: inputs.sonar-project-key != ''
