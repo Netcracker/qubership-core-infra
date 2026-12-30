@@ -29,7 +29,6 @@
     "renovate:core",
     "branch:{{baseBranch}}"
   ],
-  "minimumReleaseAge": "0 days",
   "platform": "github",
   "platformAutomerge": true,
   "postUpdateOptions": [
