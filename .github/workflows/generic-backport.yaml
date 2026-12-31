@@ -21,6 +21,11 @@ name: Backport
 
 on:
   workflow_call:
+    inputs:
+      backport-label:
+        description: Optional repository label to create if missing and apply to new backport PRs
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -49,10 +54,23 @@ jobs:
         with:
           ref: main
 
+      - name: Ensure the backport label exists
+        if: inputs.backport-label != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ inputs.backport-label }}
+        run: |
+          path="repos/$GITHUB_REPOSITORY/labels/$(jq -rn --arg name "$LABEL" '$name | @uri')"
+          if ! gh api "$path" --silent 2>/dev/null; then
+            # Another backport may have created the label concurrently.
+            gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" || gh api "$path" --silent
+          fi
+
       - name: Cherry-pick and open pull requests
         id: backport
         uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
+          add_labels: ${{ inputs.backport-label }}
           pull_title: '${pull_title}'
           label_pattern: '^backport:((?!main$|-)[^\s]+)$'
           comment_style: ${{ github.event.action == 'closed' && 'summary' || 'legacy' }}
