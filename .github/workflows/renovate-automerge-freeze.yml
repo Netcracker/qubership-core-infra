@@ -1,0 +1,126 @@
+# Manages the global Renovate automerge code freeze in renovate/automerge-freeze.json on main.
+#
+# Modes (input `automerge`):
+#   - `off` — enables code freeze by writing a blanket `automerge: false` rule
+#             (`matchPackageNames: ["/.*/"]`) to renovate/automerge-freeze.json and pushing to main.
+#             Renovate still opens PRs and stops enabling GitHub auto-merge on new runs.
+#             PRs that already had GitHub auto-merge enabled before the freeze still need
+#             a Renovate run or manual `gh pr merge <PR-URL> --disable-auto` before starting a release.
+#   - `on`  — lifts code freeze by clearing `packageRules` in renovate/automerge-freeze.json
+#             and pushing to main.
+#
+# With `dry-run: true`, previews the diff without committing or pushing (allowed from any branch).
+# With `dry-run: false`, must run from `main` (fails otherwise).
+#
+# For the read-only release guard, see .github/actions/check-renovate-freeze/action.yml.
+
+name: Renovate automerge freeze
+run-name: Renovate automerge [${{ inputs.automerge }}] [dry-run:${{ inputs.dry-run }}] by @${{ github.actor }}
+
+on:
+  workflow_call:
+    inputs:
+      automerge:
+        type: string
+        description: "on enables automerge; off enables code freeze (blanket automerge: false)"
+        required: true
+      dry-run:
+        type: boolean
+        description: "Preview the change without committing or pushing"
+        required: false
+        default: false
+
+  workflow_dispatch:
+    inputs:
+      automerge:
+        type: choice
+        description: "on enables automerge; off enables code freeze (blanket automerge: false)"
+        required: true
+        options:
+          - "on"
+          - "off"
+      dry-run:
+        type: boolean
+        description: "Preview the change without committing or pushing"
+        required: true
+        default: false
+
+concurrency:
+  group: "renovate-automerge-freeze"
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  freeze:
+    name: Toggle Renovate automerge freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      AUTOMERGE: ${{ inputs.automerge }}
+      DRY_RUN: ${{ inputs.dry-run }}
+      GITHUB_REF_FULL: ${{ github.ref }}
+
+    steps:
+      - name: Verify target branch
+        if: ${{ inputs.dry-run != true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_FULL}" != "refs/heads/main" ]; then
+            echo "::error::Renovate automerge freeze must run on refs/heads/main when dry-run is false, got '${GITHUB_REF_FULL}'"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Update renovate/automerge-freeze.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="renovate/automerge-freeze.json"
+          case "${AUTOMERGE}" in
+            on)
+              rules='[]'
+              mode="automerge on"
+              commit_msg="chore(renovate): unfreeze automerge"
+              ;;
+            off)
+              rules='[{"description":"Code freeze: PRs are still created, nothing is automerged.","matchPackageNames":["/.*/"],"automerge":false}]'
+              mode="code freeze"
+              commit_msg="chore(renovate): freeze automerge"
+              ;;
+            *)
+              echo "::error::automerge must be on or off, got '${AUTOMERGE}'"
+              exit 1
+              ;;
+          esac
+
+          tmp="$(mktemp)"
+          jq --argjson rules "${rules}" '.packageRules = $rules' "${file}" > "${tmp}"
+          mv "${tmp}" "${file}"
+
+          echo "Effective state: ${mode}"
+          echo "Effective state: **${mode}**" >> "${GITHUB_STEP_SUMMARY}"
+          git diff -- "${file}"
+
+          if [ "${DRY_RUN}" = "true" ]; then
+            echo "dry-run: ${file} is not committed"
+            exit 0
+          fi
+
+          git add "${file}"
+          if git diff --cached --quiet; then
+            echo "No change needed (${mode} was already active)"
+            exit 0
+          fi
+
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git commit -m "${commit_msg}"
+          git push

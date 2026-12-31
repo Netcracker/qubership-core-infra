@@ -68,6 +68,14 @@ jobs:
           ref: "main"
           token: '${{ secrets.GH_ACCESS_TOKEN }}'
 
+      - name: "Check Renovate automerge freeze"
+        uses: ./.github/actions/check-renovate-freeze
+        with:
+          dry-run: ${{ inputs.dryRun }}
+          repositories: ${{ inputs.repositoryToRelease == 'all' && 'Netcracker/qubership-core-config-server,Netcracker/qubership-core-core-operator' || format('Netcracker/{0}', inputs.repositoryToRelease) }}
+          branch: ${{ inputs.branch }}
+          github-token: ${{ github.token }}
+
       - name: "Download GAVs from another release workflow(s)"
         id: download-gavs
         if: ${{ inputs.runIdsWithGAVs != '' || inputs.gavs != '' }}
