@@ -1,6 +1,5 @@
-
-
-# APM dependencies
+**/target/*
+*.pyc
 apm_modules/
 
 # maven-effective-dependencies-cli writes it next to pom.xml
